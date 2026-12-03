@@ -6,7 +6,7 @@ import { cellRect } from '../apps/client/src/widgets/board/layout';
 
 /**
  * Seeded fixture execution contract (one test case per freshly started fixture stack):
- * - chance gain, seed 16: one RollDice entropy block (four words); DiceRolled [4,3], then ChanceDrawn gain-5.
+ * - chance gain, seed 16: first RollDice entropy block (four words) is [4,3] and draws gain-5; after the turn passes, a second real RollDice succeeds for the next player.
  * - chance loss charge, seed 4: one RollDice entropy block (four words); DiceRolled [6,1], then ChanceDrawn loss-5.
  * - casino result, seed 4: one PlaceCasinoBet entropy block (four words); CasinoResolved won=true.
  * - casino decision, seed 4: no entropy blocks (fixture snapshot only).
@@ -27,8 +27,8 @@ const uncoveredFloors = {
   'chance-gain': 20,
   'chance-loss-charge': 14,
   'casino-result': 20,
-  'casino-decision': 28,
-  'jail-choice': 39,
+  'casino-decision': 26,
+  'jail-choice': 28,
 } as const;
 
 test.beforeEach(({}, info) => {
@@ -149,13 +149,12 @@ async function exerciseMobileLayouts(page: Actor['page'], selector: string, name
       expect(board.opaqueSamples, `${name} ${state}: all 40 sampled board cells are opaque`).toBe(40);
     }
     if (geometry.viewportWidth === 390) {
+      if (options.transformReset) expect(geometry.transform, `${name} ${state}: mobile sheet cancels desktop centring`).toBe('none');
       expect(geometry.x, `${name} ${state}: left edge inside mobile viewport`).toBeGreaterThanOrEqual(0);
       expect(geometry.right, `${name} ${state}: right edge inside mobile viewport`).toBeLessThanOrEqual(390);
       expect(geometry.y, `${name} ${state}: top edge inside mobile viewport`).toBeGreaterThanOrEqual(0);
       expect(geometry.bottom, `${name} ${state}: bottom edge inside mobile viewport`).toBeLessThanOrEqual(geometry.viewportHeight);
       expect(geometry.documentWidth, `${name} ${state}: no horizontal page scroll`).toBeLessThanOrEqual(390);
-      if (options.transformReset) expect(['none', 'matrix(1, 0, 0, 1, 0, 0)'], `${name} ${state}: mobile sheet cancels desktop centring`)
-        .toContain(geometry.transform);
       if (options.assertUnclippedHost) {
         expect(geometry.overflowX, `${name} ${state}: fixed host does not clip horizontally`).toBe('visible');
         expect(geometry.overflowY, `${name} ${state}: fixed host does not clip vertically`).toBe('visible');
@@ -239,6 +238,16 @@ async function chanceCard(players: Actor[], outcome: 'gain-5' | 'loss-5'): Promi
   return actor;
 }
 
+async function injectSyntheticReveal(page: Actor['page']) {
+  await page.locator('.game-dialogs').evaluate(dialogs => {
+    const reveal = document.createElement('section');
+    reveal.dataset.testid = 'special-event-reveal';
+    reveal.textContent = 'Synthetic reveal for sheet co-occurrence coverage';
+    dialogs.append(reveal);
+  });
+  await expect(page.locator(sel('special-event-reveal'))).toBeVisible();
+}
+
 async function casinoOutcome(players: Actor[]) {
   await Promise.all(players.map(player => player.page.setViewportSize({ width: 390, height: 844 })));
   await load(players, 'casino-decision');
@@ -263,6 +272,17 @@ test('stage 6 mobile: chance gain keeps its reveal and board in bounds', async (
   await expect(actor.page.locator(sel('special-event-reveal'))).toBeVisible();
   await expect(actor.page.locator(sel('bank-charge'))).toHaveCount(0);
   await exerciseMobileLayouts(actor.page, '.game-dialogs', 'chance-gain', { uncoveredFloor: uncoveredFloors['chance-gain'] });
+
+  if (actor.view?.turn?.playerId === actor.id && actor.view.turn.rolled) await click(players, actor, 'EndTurn');
+  const next = await active(players);
+  expect(next.id, 'chance turn passed to another player').not.toBe(actor.id);
+  expect(next.view!.turn).toMatchObject({ playerId: next.id, rolled: false });
+  await expect(next.page.locator(sel('special-event-reveal'))).toBeVisible();
+  await expect(next.page.locator(sel('RollDice'))).toBeEnabled();
+  const nextStart = next.events.length;
+  await click(players, next, 'RollDice');
+  const nextRoll = next.events.slice(nextStart).findLast(entry => entry.event.type === 'DiceRolled')?.event;
+  expect(nextRoll?.payload, 'the next player can execute the enabled RollDice action').toMatchObject({ playerId: next.id });
 });
 
 test('stage 6 mobile: chance loss charge keeps its sheet and board in bounds', async ({ actors }) => {
@@ -283,6 +303,7 @@ test('stage 6 mobile: casino decision keeps its dialog and board in bounds', asy
   await load(players, 'casino-decision');
   const actor = await active(players);
   await expect(actor.page.locator(sel('casino-panel'))).toBeVisible();
+  await injectSyntheticReveal(actor.page);
   await exerciseMobileLayouts(actor.page, '.game-dialogs', 'casino-decision', {
     transformReset: true,
     assertUnclippedHost: true,
@@ -297,9 +318,7 @@ test('stage 6 mobile: jail choice keeps its actions and board in bounds', async 
   const prisoner = await active(players);
   await expect(prisoner.page.locator(sel('special-event-reveal'))).toHaveCount(0);
   await expect(prisoner.page.locator(sel('jail-choice'))).toBeVisible();
-  // The jail-choice fixture is a snapshot with the jailed player already active. The reveal is
-  // client-local and only starts on a live event; reloading the fixture clears that event history,
-  // while either jail action closes jail-choice before another player can create a reveal.
+  await injectSyntheticReveal(prisoner.page);
   await exerciseMobileLayouts(prisoner.page, '.game-dialogs', 'jail-choice', {
     transformReset: true,
     assertUnclippedHost: true,
