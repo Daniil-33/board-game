@@ -4,7 +4,43 @@ import { test, expect, sel, active, type Actor } from './helpers';
 import { load, click } from './fixture-helpers';
 import { cellRect } from '../apps/client/src/widgets/board/layout';
 
-test.beforeEach(() => test.skip(process.env['E2E_FIXTURES'] !== '1', 'Requires isolated fixture stack'));
+/**
+ * Seeded fixture execution contract (one test case per freshly started fixture stack):
+ * - chance gain, seed 16: one RollDice entropy block (four words); DiceRolled [4,3], then ChanceDrawn gain-5.
+ * - chance loss charge, seed 4: one RollDice entropy block (four words); DiceRolled [6,1], then ChanceDrawn loss-5.
+ * - casino result, seed 4: one PlaceCasinoBet entropy block (four words); CasinoResolved won=true.
+ * - casino decision, seed 4: no entropy blocks (fixture snapshot only).
+ * - jail choice, seed 4: no entropy blocks (fixture snapshot only; action clicks are trial-only).
+ * The server entropy stream is shared and advances across accepted commands. Do not combine cases in one stack.
+ */
+const expectedSeedByCase: Record<string, string> = {
+  'chance gain': '16',
+  'chance loss charge': '4',
+  'casino result': '4',
+  'casino decision': '4',
+  'jail choice': '4',
+};
+
+// Derived in measure(): each floor is one below the count of cell centres outside the measured sheet rect.
+// These expected counts are recorded with the measured rect/centres in responsive evidence.
+const uncoveredFloors = {
+  'chance-gain': 20,
+  'chance-loss-charge': 14,
+  'casino-result': 20,
+  'casino-decision': 28,
+  'jail-choice': 39,
+} as const;
+
+test.beforeEach(({}, info) => {
+  test.skip(process.env['E2E_FIXTURES'] !== '1', 'Requires isolated fixture stack');
+  const expectedSeed = Object.entries(expectedSeedByCase).find(([name]) => info.title.includes(name))?.[1];
+  if (expectedSeed) {
+    test.skip(process.env['E2E_TEST_SEED'] !== expectedSeed,
+      `${info.title}: requires E2E_TEST_SEED=${expectedSeed}; seed sequence drifted: re-derive E2E_TEST_SEED`);
+  }
+});
+
+type BoardSample = Awaited<ReturnType<typeof sampleBoardCanvas>>;
 
 async function sampleBoardCanvas(page: Actor['page']) {
   const canvas = page.locator(sel('board-canvas'));
@@ -29,7 +65,14 @@ async function sampleBoardCanvas(page: Actor['page']) {
     const rgba = points.map(([x, y]) => [...context.getImageData(Math.floor(image.width * x), Math.floor(image.height * y), 1, 1).data]);
     const opaqueSamples = rgba.filter(pixel => pixel[3] === 255).length;
     const distinctColors = new Set(rgba.map(pixel => pixel.slice(0, 3).join(','))).size;
-    return { box, samples: rgba.length, opaqueSamples, distinctColors, rgba };
+    const canvasElement = document.querySelector('[data-testid="board-canvas"]')!;
+    const bounds = canvasElement.getBoundingClientRect();
+    const cellCenters = points.map(([x, y]) => ({ x: bounds.left + bounds.width * x, y: bounds.top + bounds.height * y }));
+    const uncoveredIndices = points.flatMap(([x, y], index) => {
+      const hit = document.elementFromPoint(cellCenters[index]!.x, cellCenters[index]!.y);
+      return hit !== null && (hit === canvasElement || canvasElement.contains(hit)) ? [index] : [];
+    });
+    return { box, samples: rgba.length, opaqueSamples, distinctColors, rgba, cellCenters, uncoveredIndices };
   }, { encoded: png, points, box: box! });
 }
 
@@ -41,12 +84,14 @@ async function responsiveGeometry(page: Actor['page'], selector: string) {
     const style = getComputedStyle(root);
     return { x: rect.x, y: rect.y, right: rect.right, width: rect.width, bottom: rect.bottom,
       viewportWidth: innerWidth, viewportHeight: innerHeight, position: style.position,
-      transform: style.transform, documentWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) };
+      transform: style.transform, overflowX: style.overflowX, overflowY: style.overflowY,
+      scrollHeight: root.scrollHeight, clientHeight: root.clientHeight,
+      documentWidth: Math.max(document.documentElement.scrollWidth, document.body.scrollWidth) };
   });
 }
 
-async function assertChargeReachable(page: Actor['page'], height: number, checkpoint: string) {
-  await page.setViewportSize({ width: 390, height });
+async function assertChargeReachable(page: Actor['page'], width: number, height: number, checkpoint: string) {
+  await page.setViewportSize({ width, height });
   const card = page.locator(sel('bank-charge'));
   await expect(card).toBeVisible();
   const scroll = await card.evaluate(element => {
@@ -62,12 +107,26 @@ async function assertChargeReachable(page: Actor['page'], height: number, checkp
   expect(bounds!.y, `${checkpoint}: last charge action starts inside viewport`).toBeGreaterThanOrEqual(0);
   expect(bounds!.y + bounds!.height, `${checkpoint}: last charge action ends inside viewport`).toBeLessThanOrEqual(height);
   await lastAction.click({ trial: true });
-  return { viewport: { width: 390, height }, scrollTop: scroll.top, scrollMax: scroll.max, lastAction: bounds };
+  return { viewport: { width, height }, scrollTop: scroll.top, scrollMax: scroll.max, lastAction: bounds };
 }
 
-async function exerciseMobileLayouts(page: Actor['page'], selector: string, name: string, sheet = false) {
+type ResponsiveOptions = {
+  transformReset?: boolean;
+  assertUnclippedHost?: boolean;
+  chargeReachability?: boolean;
+  uncoveredFloor: number;
+  onMobileCheckpoint?: (state: string) => Promise<void>;
+};
+
+function distinctColors(board: BoardSample, indices: readonly number[]) {
+  return new Set(indices.map(index => board.rgba[index]!.slice(0, 3).join(','))).size;
+}
+
+async function exerciseMobileLayouts(page: Actor['page'], selector: string, name: string, options: ResponsiveOptions) {
   const screenshots: Array<{ state: string; path: string; geometry: Awaited<ReturnType<typeof responsiveGeometry>>; board?: Awaited<ReturnType<typeof sampleBoardCanvas>> }> = [];
   const measurements: Record<string, unknown> = {};
+  const mobileBoards: Array<{ state: string; board: BoardSample; geometryMeasure: Record<string, unknown> }> = [];
+  const pixelComparisons: Array<Record<string, unknown>> = [];
   const measure = async (state: string) => {
     await expect(page.locator(selector).first()).toBeVisible();
     const geometry = await responsiveGeometry(page, selector);
@@ -88,7 +147,6 @@ async function exerciseMobileLayouts(page: Actor['page'], selector: string, name
     }
     if (board !== undefined) {
       expect(board.opaqueSamples, `${name} ${state}: all 40 sampled board cells are opaque`).toBe(40);
-      expect(board.distinctColors, `${name} ${state}: sampled board cells are drawn`).toBeGreaterThanOrEqual(8);
     }
     if (geometry.viewportWidth === 390) {
       expect(geometry.x, `${name} ${state}: left edge inside mobile viewport`).toBeGreaterThanOrEqual(0);
@@ -96,8 +154,25 @@ async function exerciseMobileLayouts(page: Actor['page'], selector: string, name
       expect(geometry.y, `${name} ${state}: top edge inside mobile viewport`).toBeGreaterThanOrEqual(0);
       expect(geometry.bottom, `${name} ${state}: bottom edge inside mobile viewport`).toBeLessThanOrEqual(geometry.viewportHeight);
       expect(geometry.documentWidth, `${name} ${state}: no horizontal page scroll`).toBeLessThanOrEqual(390);
-      if (sheet) expect(['none', 'matrix(1, 0, 0, 1, 0, 0)'], `${name} ${state}: mobile sheet cancels desktop centring`)
+      if (options.transformReset) expect(['none', 'matrix(1, 0, 0, 1, 0, 0)'], `${name} ${state}: mobile sheet cancels desktop centring`)
         .toContain(geometry.transform);
+      if (options.assertUnclippedHost) {
+        expect(geometry.overflowX, `${name} ${state}: fixed host does not clip horizontally`).toBe('visible');
+        expect(geometry.overflowY, `${name} ${state}: fixed host does not clip vertically`).toBe('visible');
+      }
+      if (board !== undefined) {
+        const geometricallyUncoveredIndices = board.cellCenters.flatMap((center, index) =>
+          center.x < geometry.x || center.x > geometry.right || center.y < geometry.y || center.y > geometry.bottom ? [index] : []);
+        const derivedFloor = geometricallyUncoveredIndices.length - 1;
+        expect(derivedFloor, `${name} ${state}: measured sheet rect vs cellRect centres derives expected floor ${options.uncoveredFloor}`)
+          .toBe(options.uncoveredFloor);
+        expect(board.uncoveredIndices.length, `${name} ${state}: uncovered U from elementFromPoint meets geometry-derived floor ${derivedFloor}`)
+          .toBeGreaterThanOrEqual(derivedFloor);
+        const geometryMeasure = { surfaceRect: { x: geometry.x, y: geometry.y, right: geometry.right, bottom: geometry.bottom },
+          cellCenters: board.cellCenters, geometricallyUncoveredCellIndices: geometricallyUncoveredIndices, derivedFloor };
+        mobileBoards.push({ state, board, geometryMeasure });
+      }
+      await options.onMobileCheckpoint?.(state);
     }
     if (state === 'desktop-1440x900' || state === 'desktop-1920x1080') {
       expect((geometry.x + geometry.right) / 2, `${name} ${state}: desktop horizontal centring`).toBeCloseTo(geometry.viewportWidth / 2, 0);
@@ -120,11 +195,22 @@ async function exerciseMobileLayouts(page: Actor['page'], selector: string, name
   const landscape = await measure('landscape-844x390');
   await page.setViewportSize({ width: 390, height: 844 });
   const rotation = await measure('rotation-844x390-to-390x844');
-  if (sheet) {
+  const desktopSamples = desktopBoard;
+  for (const { state, board, geometryMeasure } of mobileBoards) {
+    const mobileDistinct = distinctColors(board, board.uncoveredIndices);
+    const desktopDistinct = distinctColors(desktopSamples, board.uncoveredIndices);
+    expect(mobileDistinct, `${name} ${state}: uncovered mobile distinct colours ${mobileDistinct} >= same-cell desktop 1440x900 distinct colours ${desktopDistinct}`)
+      .toBeGreaterThanOrEqual(desktopDistinct);
+    pixelComparisons.push({ state, uncoveredCellIndices: board.uncoveredIndices,
+      uncoveredDistinctColors: mobileDistinct, sameCellDesktopDistinctColors: desktopDistinct,
+      geometryMeasure, uncoveredFloor: options.uncoveredFloor });
+  }
+  if (options.chargeReachability) {
     const reachability = [
-      await assertChargeReachable(page, 844, `${name} 390x844`),
-      await assertChargeReachable(page, 664, `${name} 390x664`),
-      await assertChargeReachable(page, 520, `${name} 390x520`),
+      await assertChargeReachable(page, 390, 844, `${name} 390x844`),
+      await assertChargeReachable(page, 390, 664, `${name} 390x664`),
+      await assertChargeReachable(page, 390, 520, `${name} 390x520`),
+      await assertChargeReachable(page, 844, 390, `${name} 844x390 landscape`),
     ];
     const dir = process.env['E2E_RESPONSIVE_EVIDENCE_DIR'];
     if (dir) writeFileSync(pathJoin(dir, `${name}-charge-reachability.json`), JSON.stringify(reachability, null, 2) + '\n');
@@ -133,7 +219,7 @@ async function exerciseMobileLayouts(page: Actor['page'], selector: string, name
   if (dir) {
     mkdirSync(dir, { recursive: true });
     writeFileSync(pathJoin(dir, `${name}-geometry.json`), JSON.stringify({ direct, desktop, desktopBoard,
-      largeDesktop, desktopResize, landscape, rotation, screenshots }, null, 2) + '\n');
+      largeDesktop, desktopResize, landscape, rotation, screenshots, pixelComparisons }, null, 2) + '\n');
   }
 }
 
@@ -142,10 +228,14 @@ async function chanceCard(players: Actor[], outcome: 'gain-5' | 'loss-5'): Promi
   await load(players, 'chance-liquidation');
   const actor = await active(players);
   await click(players, actor, 'RollDice');
-  const roll = actor.events.findLast(entry => entry.event.type === 'DiceRolled')!.event.payload as { playerId: string; dice: number[] };
-  const drawn = actor.events.findLast(entry => entry.event.type === 'ChanceDrawn')!.event.payload as { playerId: string; card: string };
-  expect(roll).toMatchObject({ playerId: actor.id, dice: outcome === 'gain-5' ? [4, 3] : [6, 1] });
-  expect(drawn).toMatchObject({ playerId: actor.id, card: outcome });
+  const rollEvent = actor.events.findLast(entry => entry.event.type === 'DiceRolled');
+  expect(rollEvent, `${outcome}: seed sequence drifted: re-derive E2E_TEST_SEED`).toBeDefined();
+  const roll = rollEvent!.event.payload as { playerId: string; dice: number[] };
+  const drawnEvent = actor.events.findLast(entry => entry.event.type === 'ChanceDrawn');
+  expect(drawnEvent, `${outcome}: seed sequence drifted: re-derive E2E_TEST_SEED`).toBeDefined();
+  const drawn = drawnEvent!.event.payload as { playerId: string; card: string };
+  expect(roll, `${outcome}: seed sequence drifted: re-derive E2E_TEST_SEED`).toMatchObject({ playerId: actor.id, dice: outcome === 'gain-5' ? [4, 3] : [6, 1] });
+  expect(drawn, `${outcome}: seed sequence drifted: re-derive E2E_TEST_SEED`).toMatchObject({ playerId: actor.id, card: outcome });
   return actor;
 }
 
@@ -154,10 +244,12 @@ async function casinoOutcome(players: Actor[]) {
   await load(players, 'casino-decision');
   const actor = await active(players);
   await click(players, actor, 'casino-bet');
-  const resolved = actor.events.findLast(entry => entry.event.type === 'CasinoResolved')!.event.payload as { won: boolean };
-  expect(typeof resolved.won).toBe('boolean');
+  const resolvedEvent = actor.events.findLast(entry => entry.event.type === 'CasinoResolved');
+  expect(resolvedEvent, 'casino result: seed sequence drifted: re-derive E2E_TEST_SEED').toBeDefined();
+  const resolved = resolvedEvent!.event.payload as { won: boolean };
+  expect(resolved.won, 'casino result: seed sequence drifted: re-derive E2E_TEST_SEED').toBe(true);
   await expect(actor.page.locator(sel('special-event-reveal'))).toBeVisible();
-  await exerciseMobileLayouts(actor.page, '.game-dialogs', `casino-result-${resolved.won ? 'win' : 'loss'}`);
+  await exerciseMobileLayouts(actor.page, '.game-dialogs', `casino-result-${resolved.won ? 'win' : 'loss'}`, { uncoveredFloor: uncoveredFloors['casino-result'] });
 }
 
 test('stage 6 mobile: casino result keeps its reveal and board in bounds', async ({ actors }) => {
@@ -170,7 +262,7 @@ test('stage 6 mobile: chance gain keeps its reveal and board in bounds', async (
   const actor = await chanceCard(players, 'gain-5');
   await expect(actor.page.locator(sel('special-event-reveal'))).toBeVisible();
   await expect(actor.page.locator(sel('bank-charge'))).toHaveCount(0);
-  await exerciseMobileLayouts(actor.page, '.game-dialogs', 'chance-gain');
+  await exerciseMobileLayouts(actor.page, '.game-dialogs', 'chance-gain', { uncoveredFloor: uncoveredFloors['chance-gain'] });
 });
 
 test('stage 6 mobile: chance loss charge keeps its sheet and board in bounds', async ({ actors }) => {
@@ -178,7 +270,12 @@ test('stage 6 mobile: chance loss charge keeps its sheet and board in bounds', a
   const actor = await chanceCard(players, 'loss-5');
   await expect(actor.page.locator(sel('special-event-reveal'))).toBeVisible();
   await expect(actor.page.locator(sel('bank-charge'))).toBeVisible();
-  await exerciseMobileLayouts(actor.page, '.game-dialogs', 'chance-loss-charge', true);
+  await exerciseMobileLayouts(actor.page, '.game-dialogs', 'chance-loss-charge', {
+    transformReset: true,
+    assertUnclippedHost: true,
+    chargeReachability: true,
+    uncoveredFloor: uncoveredFloors['chance-loss-charge'],
+  });
 });
 
 test('stage 6 mobile: casino decision keeps its dialog and board in bounds', async ({ actors }) => {
@@ -186,5 +283,34 @@ test('stage 6 mobile: casino decision keeps its dialog and board in bounds', asy
   await load(players, 'casino-decision');
   const actor = await active(players);
   await expect(actor.page.locator(sel('casino-panel'))).toBeVisible();
-  await exerciseMobileLayouts(actor.page, sel('casino-panel'), 'casino-decision');
+  await exerciseMobileLayouts(actor.page, '.game-dialogs', 'casino-decision', {
+    transformReset: true,
+    assertUnclippedHost: true,
+    uncoveredFloor: uncoveredFloors['casino-decision'],
+  });
+});
+
+test('stage 6 mobile: jail choice keeps its actions and board in bounds', async ({ actors }) => {
+  const players = await actors(3);
+  await Promise.all(players.map(player => player.page.setViewportSize({ width: 390, height: 844 })));
+  await load(players, 'jail-choice');
+  const prisoner = await active(players);
+  await expect(prisoner.page.locator(sel('special-event-reveal'))).toHaveCount(0);
+  await expect(prisoner.page.locator(sel('jail-choice'))).toBeVisible();
+  // The jail-choice fixture is a snapshot with the jailed player already active. The reveal is
+  // client-local and only starts on a live event; reloading the fixture clears that event history,
+  // while either jail action closes jail-choice before another player can create a reveal.
+  await exerciseMobileLayouts(prisoner.page, '.game-dialogs', 'jail-choice', {
+    transformReset: true,
+    assertUnclippedHost: true,
+    uncoveredFloor: uncoveredFloors['jail-choice'],
+    onMobileCheckpoint: async state => {
+      for (const action of ['jail-roll', 'jail-pay-fee']) {
+        const button = prisoner.page.locator(sel(action));
+        await expect(button, `jail-choice ${state}: ${action} is visible`).toBeVisible();
+        await expect(button, `jail-choice ${state}: ${action} is actionable`).toBeEnabled();
+        await button.click({ trial: true });
+      }
+    },
+  });
 });

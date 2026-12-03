@@ -10,7 +10,7 @@
 
 ## 3. Integration verification and evidence
 
-- [x] 3.1 Run `pnpm build`, `pnpm test`, client lint, `openspec validate --all --strict`, stage 3-5, load-split, stage6-client-smoke, and the new regression browser suite; compare Node 22 per-file gzip bundle sizes at base and head, verify CI 4/4 on the exact head, inspect the final diff and required records diff, and write the evidence and root-cause file:line into the PR body.
+- [ ] 3.1 Run `pnpm build`, `pnpm test`, client lint, `openspec validate --all --strict`, stage 3-5, load-split, stage6-client-smoke, and the new regression browser suite; compare Node 22 per-file gzip bundle sizes at base and head, verify CI 4/4 on the exact head, inspect the final diff and required records diff, and write the evidence and root-cause file:line into the PR body.
 
 ## Workflow follow-up
 

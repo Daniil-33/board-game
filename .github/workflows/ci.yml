@@ -209,6 +209,7 @@ jobs:
           run_mobile_case chance-loss 4 'chance loss charge'
           run_mobile_case casino-result 4 'casino result'
           run_mobile_case casino-decision 4 'casino decision'
+          run_mobile_case jail-choice 4 'jail choice'
         env:
           WEB_PORT: '8082'
       - name: Preserve stage 6 mobile report and logs
