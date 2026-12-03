@@ -10,6 +10,7 @@ import { offerRent } from './rent.js';
 import { openCharge } from './rent.js';
 import { settleDebt } from './debt.js';
 import type { TransitionContext } from './context.js';
+import { turnDeadlinePassed } from './deadlines.js';
 
 export const casinoCap = (economy: GameState['economy']): Money => economy ? (10 * Math.floor(economy.startingCapital / 100)) as Money : 0 as Money;
 export const jailFee = (economy: GameState['economy']): Money => economy ? (10 * Math.floor(economy.lapReward / 40)) as Money : 0 as Money;
@@ -35,17 +36,19 @@ export function landOn(state: GameState, playerId: PlayerId, diceSum: number) {
     return {state: {...state, casino:{playerId,turnId:state.turn!.turnId,cap}}, events:[{type:'CasinoOffered',payload:{playerId,cap}}] as GameEvent[]};
   }
   if (cell.kind === 'chance') {
-    const [n,rng] = nextIntInclusive(state.rng!,0,3);
-    const card = (['gain-5','loss-5','gain-10','loss-10'] as const)[n]!;
+    const [n,rng] = state.debug?.chanceOverride ? [0,state.rng!] as const : nextIntInclusive(state.rng!,0,3);
+    const card = state.debug?.chanceOverride ?? (['gain-5','loss-5','gain-10','loss-10'] as const)[n]!;
+    const nextState = state.debug?.chanceOverride ? {...state,debug:{...state.debug,chanceOverride:null}} : {...state,rng};
     const percent = card.endsWith('5') ? 5 : 10;
     const amount = (10 * Math.floor(state.economy!.startingCapital * percent / 1000)) as Money;
     const drawn: ChanceDrawn = {type:'ChanceDrawn',payload:{playerId,card,amount}};
+    const prefix:GameEvent[] = state.debug?.chanceOverride ? [{type:'DebugOverrideUsed',payload:{kind:'chance',value:card}}] : [];
     if (card.startsWith('gain')) {
       const credited=creditBalance(state.balances,playerId,amount,'chance');
-      return {state:{...state,rng,balances:credited.balances},events:[drawn,credited.event]};
+      return {state:{...nextState,balances:credited.balances},events:[...prefix,drawn,credited.event]};
     }
-    const opened=openCharge({...state,rng},amount);
-    return {state:opened.state,events:[drawn,...opened.events]};
+    const opened=openCharge(nextState,amount);
+    return {state:opened.state,events:[...prefix,drawn,...opened.events]};
   }
   const from = state.positions[playerId]!;
   const { [playerId]: _entry, ...jail } = state.jail;
@@ -64,22 +67,24 @@ export const specialCellCommands: CommandRegistry = {
     if(!p||typeof p!=='object'||!Number.isSafeInteger(p.amount)) return fail('INVALID_PAYLOAD','PlaceCasinoBet requires integer amount');
     if(state.auction) return fail('AUCTION_IN_PROGRESS','Turn paused');
     if(command.actor.kind!=='player'||command.actor.id!==state.turn!.playerId) return fail('NOT_ACTIVE_PLAYER','Not your turn');
-    if(context.now>=state.turn!.deadline) return fail('DEADLINE_PASSED','Turn expired');
+    if(turnDeadlinePassed(state,context.now)) return fail('DEADLINE_PASSED','Turn expired');
     if(!state.casino||state.casino.playerId!==command.actor.id||state.casino.turnId!==state.turn!.turnId) return fail('NO_CASINO','No casino decision');
     if(state.rent||state.charge) return fail('PAYMENT_PENDING','Payment pending');
     const amount=p.amount as number, maximum=Math.min(state.casino.cap,state.balances[command.actor.id]!);
     if(amount<10||amount>maximum||amount%10!==0) return fail('INVALID_BET','Bet must be 10-unit amount within cap and cash');
-    const [outcome,rng]=nextIntInclusive(state.rng!,0,1), won=outcome===1;
+    const [outcome,rng]=state.debug?.casinoOverride ? [state.debug.casinoOverride==='win'?1:0,state.rng!] as const : nextIntInclusive(state.rng!,0,1), won=outcome===1;
     const delta=(won?amount:-amount) as Money;
     const changed=won?creditBalance(state.balances,command.actor.id,delta,'casino'):debitBalance(state.balances,command.actor.id,amount as Money,'casino');
     const balance=changed.balances[command.actor.id]!;
-    return ok({...state,rng,balances:changed.balances,casino:null},[changed.event,{type:'CasinoResolved',payload:{playerId:command.actor.id,amount:amount as Money,won,balance}}]);
+    const base=state.debug?.casinoOverride ? {...state,rng:state.rng,debug:{...state.debug,casinoOverride:null}} : {...state,rng};
+    const events:GameEvent[]=[changed.event,...(state.debug?.casinoOverride?[{type:'DebugOverrideUsed',payload:{kind:'casino',value:state.debug.casinoOverride}}]:[]),{type:'CasinoResolved',payload:{playerId:command.actor.id,amount:amount as Money,won,balance}}];
+    return ok({...base,balances:changed.balances,casino:null},events);
   }},
   DeclineCasino:{guard:targetGuard('turn',s=>s.turn?.turnId??null),allowedActors:['player'],allowedPhases:['playing'],handle(state,command,context){
     if(command.payload!==null)return fail('INVALID_PAYLOAD','DeclineCasino requires null');
     if(state.auction)return fail('AUCTION_IN_PROGRESS','Turn paused');
     if(command.actor.kind!=='player'||command.actor.id!==state.turn!.playerId)return fail('NOT_ACTIVE_PLAYER','Not your turn');
-    if(context.now>=state.turn!.deadline)return fail('DEADLINE_PASSED','Turn expired');
+    if(turnDeadlinePassed(state,context.now))return fail('DEADLINE_PASSED','Turn expired');
     if(!state.casino||state.casino.playerId!==command.actor.id||state.casino.turnId!==state.turn!.turnId)return fail('NO_CASINO','No casino decision');
     return ok({...state,casino:null},[{type:'CasinoDeclined',payload:{playerId:command.actor.id,auto:false}}]);
   }},
@@ -87,7 +92,7 @@ export const specialCellCommands: CommandRegistry = {
     if(command.payload!==null)return fail('INVALID_PAYLOAD','PayJailFee requires null');
     if(state.auction)return fail('AUCTION_IN_PROGRESS','Turn paused');
     if(command.actor.kind!=='player'||command.actor.id!==state.turn!.playerId)return fail('NOT_ACTIVE_PLAYER','Not your turn');
-    if(context.now>=state.turn!.deadline)return fail('DEADLINE_PASSED','Turn expired');
+    if(turnDeadlinePassed(state,context.now))return fail('DEADLINE_PASSED','Turn expired');
     if(!Object.hasOwn(state.jail,command.actor.id))return fail('NOT_IN_JAIL','Player is not in jail');
     if(state.turn!.rolled)return fail('ALREADY_ROLLED','Already rolled');
     const fee=jailFee(state.economy);

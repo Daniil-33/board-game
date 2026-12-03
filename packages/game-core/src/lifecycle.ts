@@ -8,14 +8,15 @@ import { MAX_PLAYERS, MIN_PLAYERS } from './state.js';
 import { beginOrderRoll } from './setup.js';
 
 /** Rules versions this engine can run. Bump when transitions or the RNG stream change. */
-export const CURRENT_RULES_VERSION = 'core-9';
+export const CURRENT_RULES_VERSION = 'core-10';
 export const SUPPORTED_RULES_VERSIONS: readonly string[] = [CURRENT_RULES_VERSION];
 
 /** Upgrade persisted core-7 state without changing any game history. */
 export function upgradeState(state: import('./state.js').GameState): import('./state.js').GameState {
   if (state.rulesVersion === null) return state;
-  if (state.rulesVersion === 'core-9') return state;
-  if (state.rulesVersion === 'core-8') return {...state,rulesVersion:'core-9',casino:null};
+  if (state.rulesVersion === 'core-10') return state;
+  if (state.rulesVersion === 'core-9') return {...state,rulesVersion:'core-10',debug:null};
+  if (state.rulesVersion === 'core-8') return upgradeState({...state,rulesVersion:'core-9',casino:null} as import('./state.js').GameState);
   if (state.rulesVersion === 'core-7') {
     const core8 = {...state,rulesVersion:'core-8',charge:null,
       mortgages:Object.fromEntries(Object.entries(state.mortgages).map(([id,mortgage])=>[id,{...mortgage,lockedTurnId:null}]))};
@@ -38,6 +39,7 @@ export type LifecycleErrorCode =
 export interface CreateGamePayload {
   readonly seed: number;
   readonly rulesVersion: string;
+  readonly debug?: { readonly startingCapital: number | null; readonly turnDurationMs: number };
 }
 export interface AddPlayerPayload {
   readonly playerId: PlayerId;
@@ -79,6 +81,11 @@ export const lifecycleCommands: CommandRegistry = {
       if (!isValidSeed(p.seed)) {
         return fail('INVALID_SEED', `Seed must be an integer in [0, 2^32 - 1], got ${String(p.seed)}`);
       }
+      if (p.debug !== undefined) {
+        if (!isRecord(p.debug)) return fail('INVALID_PAYLOAD','Invalid debug settings');
+        const capital = p.debug.startingCapital;
+        if (!(capital === null || (typeof capital === 'number' && Number.isSafeInteger(capital) && capital >= 1000 && capital <= 1000000 && capital % 10 === 0)) || ![45000,120000,300000,600000].includes(p.debug.turnDurationMs as number)) return fail('INVALID_PAYLOAD','Invalid debug settings');
+      }
       if (!SUPPORTED_RULES_VERSIONS.includes(p.rulesVersion)) {
         return fail('UNSUPPORTED_RULES_VERSION', `Rules version "${p.rulesVersion}" is not supported`);
       }
@@ -88,7 +95,8 @@ export const lifecycleCommands: CommandRegistry = {
       };
       const generated = generateBoard(absorbEntropy(seedRng(p.seed), context.entropy));
       const {cells: _cells, ...metadata} = generated.board;
-      return ok({ ...state, phase: 'lobby', rulesVersion: p.rulesVersion, ...generated }, [event, {type: 'BoardGenerated', payload: metadata}]);
+      const debug = p.debug === undefined ? null : {startingCapital:p.debug.startingCapital as import('./types.js').Money | null,turnDurationMs:p.debug.turnDurationMs as 45000|120000|300000|600000,diceOverride:null,casinoOverride:null,chanceOverride:null,pausedRemainingMs:null};
+      return ok({ ...state, phase: 'lobby', rulesVersion: p.rulesVersion, debug, ...generated }, [event, {type: 'BoardGenerated', payload: metadata}]);
     },
   },
 
@@ -141,7 +149,7 @@ export const lifecycleCommands: CommandRegistry = {
         type: 'GameStarted',
         payload: { playerIds: state.players.map((pl) => pl.id) },
       };
-      const capital = startingCapital(state.players.length);
+      const capital = state.debug?.startingCapital ?? startingCapital(state.players.length);
       let balances = state.balances;
       const credits: BalanceChanged[] = [];
       for (const player of state.players) {

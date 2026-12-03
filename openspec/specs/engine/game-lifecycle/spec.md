@@ -61,7 +61,7 @@ A `CreateGame` seed SHALL be an integer from 0 to 2^32 − 1 inclusive. Any othe
 - **THEN** the engine SHALL reject it with `INVALID_SEED`
 
 ### Requirement: Rules version gate
-The engine SHALL accept CreateGame only for a rules version it explicitly supports. Any other version SHALL be rejected with UNSUPPORTED_RULES_VERSION. The engine MUST NOT run a game under a rules version it does not support. Only core-9 SHALL be supported for new games; all earlier versions SHALL be rejected.
+The engine SHALL accept CreateGame only for a rules version it explicitly supports. Any other version SHALL be rejected with UNSUPPORTED_RULES_VERSION. The engine MUST NOT run a game under a rules version it does not support. Only core-10 SHALL be supported for new games; all earlier versions SHALL be rejected.
 
 #### Scenario: Unknown rules version
 - **WHEN** CreateGame is issued with a rules version the engine does not list as supported
@@ -132,22 +132,30 @@ LeaveLobby SHALL be revision-guarded, system-only and lobby-only, with payload {
 - **THEN** it SHALL reject with NOT_ENOUGH_PLAYERS
 
 ### Requirement: Upgrade core-7 state
-The pure state upgrade SHALL map a valid core-7 state through core-8 to core-9 by setting charge to null, setting each mortgage `lockedTurnId` to null, adding `casino: null`, and setting the final `rulesVersion` to core-9. A core-8 state SHALL upgrade to core-9 while preserving jail entries.
+The pure state upgrade SHALL map a valid core-7 state through core-8 and core-9 to core-10 by setting charge and casino to null, setting each mortgage `lockedTurnId` to null, adding `debug: null`, and setting `rulesVersion` to core-10. Core-8 and core-9 states SHALL also upgrade to core-10 while preserving jail entries.
 
 #### Scenario: Upgrade legacy state
 - **WHEN** a core-7 state contains a prisoner and mortgages
-- **THEN** the upgraded state SHALL preserve all existing data, preserve jail attempts and mortgage terms, add charge null, `lockedTurnId: null` and `casino: null`, and set rulesVersion to core-9
+- **THEN** the upgraded state SHALL preserve all existing data, jail attempts and mortgage terms, add charge null, `lockedTurnId: null`, casino null and debug null, and set rulesVersion to core-10
 
 #### Scenario: Current state identity
-- **WHEN** a core-9 state is upgraded
+- **WHEN** a core-10 state is upgraded
 - **THEN** the result SHALL be identical to the input state
 
+#### Scenario: Upgrade ordinary core-9 state
+- **WHEN** a persisted core-9 state is upgraded
+- **THEN** it SHALL become core-10 with `debug: null` and all existing state preserved
+
 ### Requirement: Core version upgrade chain
-The current rules version SHALL be `core-9`. `upgradeState` SHALL preserve a genesis state with `rulesVersion: null`, recognize `core-9` unchanged, chain `core-7 → core-8 → core-9`, and upgrade `core-8` by adding `casino: null` while preserving jail entries. Unsupported versions SHALL fail explicitly.
+The current rules version SHALL be `core-10`. `upgradeState` SHALL preserve genesis with `rulesVersion: null`, recognize core-10 unchanged, chain core-7 → core-8 → core-9 → core-10, upgrade core-8 through core-9, and upgrade core-9 by adding `debug: null`. Unsupported versions SHALL fail explicitly.
 
 #### Scenario: Core-8 prisoner upgrades
 - **WHEN** a core-8 state with a prisoner is upgraded
-- **THEN** the result SHALL be core-9 with the same `attemptsUsed` and `casino: null`
+- **THEN** the result SHALL be core-10 with the same `attemptsUsed` and `debug: null`
+
+#### Scenario: Core-9 ordinary state upgrades
+- **WHEN** a core-9 state with no debug data is upgraded
+- **THEN** it SHALL become core-10 with `debug: null` and all other state preserved
 
 #### Scenario: Genesis remains unchanged
 - **WHEN** genesis is passed to `upgradeState`

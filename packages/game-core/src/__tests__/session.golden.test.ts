@@ -151,7 +151,7 @@ describe('seeded multi-turn game', () => {
             1921803430,
           ],
         },
-        "rulesVersion": "core-9",
+        "rulesVersion": "core-10",
         "turn": {
           "playerId": "b",
           "turnId": "t300",

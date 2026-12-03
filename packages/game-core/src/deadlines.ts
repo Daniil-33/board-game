@@ -33,9 +33,15 @@ export function pendingDeadlines(state: GameState): readonly PendingDeadline[] {
     return [{ target: { kind: AUCTION_RESPONSE_TARGET_KIND, id: state.auction.responseId }, at: state.auction.responseDeadline }];
   }
   if (state.phase === 'playing' && state.turn !== null) {
+    if (state.debug?.pausedRemainingMs !== null && state.debug?.pausedRemainingMs !== undefined) return [];
     return [{ target: { kind: TURN_TARGET_KIND, id: state.turn.turnId }, at: state.turn.deadline }];
   }
   return [];
+}
+
+/** Debug pause freezes turn expiry while leaving purchase and auction timers independent. */
+export function turnDeadlinePassed(state:GameState, now:Timestamp):boolean {
+  return state.debug?.pausedRemainingMs == null && state.turn !== null && now >= state.turn.deadline;
 }
 
 /** `now + duration` as a Timestamp. */

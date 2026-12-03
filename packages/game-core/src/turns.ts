@@ -9,7 +9,7 @@ import type { GameState, TurnQuotas, TurnState } from './state.js';
 import { fail, ok, targetGuard, type CommandRegistry, type HandlerResult } from './registry.js';
 import { isNullPayload, rollTwoDice } from './dice.js';
 import { movePlayer, CLASSIC_40, type PlayerMovedEvent } from './board.js';
-import { after, CONTINUATION_MS, TURN_DURATION_MS, TURN_TARGET_KIND } from './deadlines.js';
+import { after, CONTINUATION_MS, TURN_DURATION_MS, TURN_TARGET_KIND, turnDeadlinePassed } from './deadlines.js';
 import { attemptJailRoll, closeCasino, landOn } from './special-cells.js';
 
 /** Quotas every new turn starts with (one build, two trade offers). */
@@ -78,7 +78,7 @@ function startTurn(state: GameState, playerId: PlayerId, bonus: boolean, doubles
   const turn: TurnState = {
     turnId: `t${state.revision + 1}`,
     playerId,
-    deadline: after(now, TURN_DURATION_MS),
+    deadline: after(now, state.debug?.turnDurationMs ?? TURN_DURATION_MS),
     pausedRemainingMs: null,
     bonus,
     rolled: false,
@@ -113,7 +113,8 @@ export function closeTurn(state: GameState, reason: TurnEndReason, now: Timestam
   resignation?: { readonly nextPlayer: PlayerId | null }): Step {
   const turn = state.turn!, order = state.order!;
   const casino = closeCasino(state);
-  const settled = settleMandatory({...casino.state, purchase: null}, now);
+  const unpaused = casino.state.debug && casino.state.debug.pausedRemainingMs !== null ? {...casino.state,debug:{...casino.state.debug,pausedRemainingMs:null}} : casino.state;
+  const settled = settleMandatory({...unpaused, purchase: null}, now);
   const closed = scheduleAfterSettlement(settled.state, settled.bankrupt ? 'bankrupt' : reason, now, turn, order, resignation);
   return {state: closed.state, events: [...casino.events, ...settled.events, ...closed.events]};
 }
@@ -121,6 +122,7 @@ export function closeTurn(state: GameState, reason: TurnEndReason, now: Timestam
 /** Schedule exactly once after settlement, retaining the pre-elimination order. */
 export function scheduleAfterSettlement(state: GameState, reason: TurnEndReason, now: Timestamp,
   turn: TurnState, oldOrder: readonly PlayerId[], resignation?: {readonly nextPlayer: PlayerId | null}): Step {
+  if (state.debug && state.debug.pausedRemainingMs !== null) state = {...state,debug:{...state.debug,pausedRemainingMs:null}};
   const events: GameEvent[] = [{type:'TurnEnded',payload:{turnId:turn.turnId,playerId:turn.playerId,reason}}];
   if (reason === 'bankrupt' && state.order!.length === 1) {
     const winner = state.order![0]!;
@@ -147,12 +149,13 @@ export function scheduleAfterSettlement(state: GameState, reason: TurnEndReason,
 function applyRoll(state: GameState, now: Timestamp, auto: boolean): Step & { closed: boolean } {
   const turn = state.turn!;
   const playerId = turn.playerId;
-  const [dice, rng] = rollTwoDice(state.rng!);
+  const override = state.debug?.diceOverride ?? null;
+  const [dice, rng] = override === null ? rollTwoDice(state.rng!) : [override, state.rng!] as const;
   const double = dice[0] === dice[1];
-  const events: GameEvent[] = [
-    { type: 'DiceRolled', payload: { turnId: turn.turnId, playerId, dice, double, auto } },
-  ];
-  let next: GameState = { ...state, rng };
+  const events: GameEvent[] = [];
+  if (override !== null) events.push({type:'DebugOverrideUsed',payload:{kind:'dice',value:dice}});
+  events.push({ type: 'DiceRolled', payload: { turnId: turn.turnId, playerId, dice, double, auto } });
+  let next: GameState = override !== null ? {...state,debug:{...state.debug!,diceOverride:null}} : { ...state, rng };
 
   if (Object.hasOwn(next.jail, playerId)) {
     const attempt = attemptJailRoll(next, dice, now);
@@ -202,7 +205,7 @@ function checkOwnerInTime(state: GameState, command: GameCommand, now: Timestamp
   if (command.actor.kind !== 'player' || command.actor.id !== turn.playerId) {
     return fail('NOT_ACTIVE_PLAYER', `Turn ${turn.turnId} belongs to ${turn.playerId}`);
   }
-  if (now >= turn.deadline) {
+  if (turnDeadlinePassed(state,now)) {
     return fail('DEADLINE_PASSED', `Turn ${turn.turnId} expired at ${turn.deadline}`);
   }
   return null;

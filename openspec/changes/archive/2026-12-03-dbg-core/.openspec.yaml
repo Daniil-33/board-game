@@ -1,0 +1,4 @@
+schema: spec-driven
+created: 2026-12-03
+goal: Implement the accepted TASK-dbg-core revision 1 behavior in
+  packages/game-core without changing ordinary games.

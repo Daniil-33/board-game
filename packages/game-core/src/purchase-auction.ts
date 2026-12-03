@@ -5,6 +5,7 @@ import type { TransitionContext } from './context.js';
 import { leaderAfterResignation } from './auction-leader.js';
 import { debitBalance } from './money.js';
 import { after, AUCTION_RESPONSE_MS, AUCTION_RESPONSE_TARGET_KIND, TURN_TARGET_KIND } from './deadlines.js';
+import { turnDeadlinePassed } from './deadlines.js';
 import { fail, ok, targetGuard, type CommandRegistry, type HandlerResult } from './registry.js';
 
 export type BuyAssetCommand = GameCommand<null, 'BuyAsset'>;
@@ -124,7 +125,7 @@ export function purchaseAuctionCommands(finish: FinishAuction): CommandRegistry 
     if (command.payload !== null) return fail('INVALID_PAYLOAD', 'Purchase commands require payload null');
     if (state.auction !== null) return fail('AUCTION_IN_PROGRESS', 'Turn is paused for auction');
     if (command.actor.kind !== 'player' || command.actor.id !== state.turn!.playerId) return fail('NOT_ACTIVE_PLAYER', 'Not the turn owner');
-    if (context.now >= state.turn!.deadline) return fail('DEADLINE_PASSED', 'Turn deadline passed');
+    if (turnDeadlinePassed(state,context.now)) return fail('DEADLINE_PASSED', 'Turn deadline passed');
     if (state.purchase === null) return fail('NO_PURCHASE', 'No pending purchase');
     if (!buy) { const step = openAuction(state, 'choice', context.now); return ok(step.state, step.events); }
     const p = state.purchase;

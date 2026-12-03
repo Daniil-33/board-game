@@ -7,22 +7,34 @@ Defines public player money, deterministic initial funding and forward crossing 
 ## Requirements
 
 ### Requirement: Starting capital and fixed economy
-StartGame SHALL fix economy.startingCapital to 10 × floor(600 × 56740 / (569 × N × 10)) and economy.lapReward to 10 × floor(2 × startingCapital / 150), using exact integer arithmetic. Each participant SHALL receive that capital. Before StartGame economy SHALL be null and balances empty.
+StartGame SHALL fix economy.startingCapital to the configured debug capital when present, otherwise to 10 × floor(600 × 56740 / (569 × N × 10)). Economy.lapReward SHALL remain 10 × floor(2 × startingCapital / 150), using exact integer arithmetic. Each participant SHALL receive that capital. Before StartGame economy SHALL be null and balances empty.
 
 #### Scenario: All supported player counts
 - **WHEN** N is respectively 2,3,4,5,6 at StartGame
 - **THEN** capital SHALL be respectively 29910,19940,14950,11960,9970 and reward 3980,2650,1990,1590,1320
+
+#### Scenario: Debug starting capital
+- **WHEN** a debug game starts with configured capital C
+- **THEN** each participant SHALL receive C and lapReward SHALL follow the existing formula
+
+#### Scenario: Formula capital in a debug game
+- **WHEN** a debug game starts with startingCapital null
+- **THEN** the ordinary player-count formula SHALL determine capital and lapReward
 
 #### Scenario: Lobby membership changes
 - **WHEN** a player leaves before StartGame
 - **THEN** the actual remaining participant count SHALL determine the economy
 
 ### Requirement: Every balance change emits an event
-Each balance change SHALL emit public BalanceChanged { playerId, delta, balance, reason }; reasons SHALL be starting-capital, lap-reward, purchase and auction. Purchase and auction SHALL debit atomically only when affordable, emitting negative delta and the resulting balance. StartGame events SHALL be GameStarted, one BalanceChanged per player in join order, then the existing order-roll events.
+Each balance change SHALL emit public BalanceChanged { playerId, delta, balance, reason }; reasons SHALL include starting-capital, lap-reward, purchase, auction and debug-adjustment. Purchase and auction SHALL debit atomically only when affordable, emitting negative delta and the resulting balance. StartGame events SHALL be GameStarted, one BalanceChanged per player in join order, then the existing order-roll events.
 
 #### Scenario: Initial credits
 - **WHEN** a two-player game starts
 - **THEN** two starting-capital events SHALL report delta and balance 29910 in join order before OrderRollStarted
+
+#### Scenario: Debug money adjustment
+- **WHEN** a debug adjustment changes a player's balance
+- **THEN** BalanceChanged SHALL report the delta, resulting balance and reason `debug-adjustment`
 
 ### Requirement: Forward crossing reward
 Normal forward movement crossing or landing on cell zero SHALL credit the fixed lap reward once, immediately after PlayerMoved and before landing settlement. Third-double transfer to jail SHALL pay nothing. Jail release SHALL use normal movement; landing on a free asset SHALL then offer purchase and owned assets SHALL have no landing effect.

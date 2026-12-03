@@ -9,6 +9,7 @@ import { lifecycleCommands } from './lifecycle.js';
 import { setupCommands, setupTimeout } from './setup.js';
 import { turnCommands, turnTimeout, finishAuction } from './turns.js';
 import { specialCellCommands } from './special-cells.js';
+import { debugCommands } from './debug.js';
 import { AUCTION_RESPONSE_TARGET_KIND, pendingDeadlines, SETUP_ROLL_TARGET_KIND, TURN_TARGET_KIND } from './deadlines.js';
 
 /**
@@ -37,6 +38,7 @@ export const gameCommands: CommandRegistry = Object.freeze({
   ...setupCommands,
   ...turnCommands,
   ...specialCellCommands,
+  ...debugCommands,
   ...purchaseAuctionCommands(finishAuction),
   ...timeoutCommands,
 });

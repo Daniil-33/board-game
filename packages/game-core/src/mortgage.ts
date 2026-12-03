@@ -4,6 +4,7 @@ import type { GameCommand, GameEvent } from './engine.js';
 import { creditBalance, debitBalance } from './money.js';
 import { isMortgaged, quantumRatio } from './rent.js';
 import { fail, ok, targetGuard, type CommandRegistry, type CommandSpec } from './registry.js';
+import { turnDeadlinePassed } from './deadlines.js';
 
 export type MortgageErrorCode = 'PHASE_NOT_ALLOWED' | 'AUCTION_IN_PROGRESS' | 'NOT_ACTIVE_PLAYER' |
   'DECISION_PENDING' | 'RENT_PENDING' | 'PAYMENT_PENDING' | 'REDEEM_LOCKED' | 'NOT_AN_ASSET' | 'NOT_OWNER' |
@@ -62,7 +63,7 @@ export const mortgageCommands: CommandRegistry = Object.fromEntries(['Mortgage',
     if (state.auction) return fail('AUCTION_IN_PROGRESS', 'Turn is paused for auction');
     if (command.actor.kind !== 'player' || command.actor.id !== state.turn!.playerId) return fail('NOT_ACTIVE_PLAYER', 'Not your turn');
     const playerId = command.actor.id;
-    if (context.now >= state.turn!.deadline) return fail('DEADLINE_PASSED', 'Turn expired');
+    if (turnDeadlinePassed(state,context.now)) return fail('DEADLINE_PASSED', 'Turn expired');
     const redeem = type === 'Redeem';
     const error = (redeem ? redeemLegality : mortgageLegality)(state, playerId, assetId);
     if (error) return fail(error, error);

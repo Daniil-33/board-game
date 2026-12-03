@@ -128,7 +128,7 @@ A target guard SHALL name one or more target kinds. A target-guarded command SHA
 - **THEN** the first SHALL pass the expectation check and the second SHALL be rejected with `TARGET_MISMATCH`
 
 ### Requirement: Entropy absorption on acceptance
-When a command passes the envelope checks and the state holds an RNG state, the engine SHALL mix the context's entropy into it before the handler runs. Every accepted command's resulting RNG state SHALL reflect that entropy, even if the handler draws nothing. With no RNG state yet (before `CreateGame`), nothing is mixed, so `CreateGame` yields an RNG state derived from the seed alone. A rejection SHALL leave the RNG state unchanged.
+When a command passes envelope checks, the engine SHALL mix context entropy into an existing RNG before the handler. Every accepted result SHALL reflect that entropy, even if no draw occurs, except a debug override SHALL replace its matching draw without advancing the RNG. Before `CreateGame` no RNG is mixed, so its RNG derives from the seed alone. Rejection SHALL leave the RNG unchanged.
 
 #### Scenario: Non-drawing command still absorbs entropy
 - **WHEN** the same `AddPlayer` command is executed against the same `lobby` state with two contexts differing only in entropy
@@ -141,6 +141,10 @@ When a command passes the envelope checks and the state holds an RNG state, the 
 #### Scenario: Handler rejection discards the mix
 - **WHEN** a handler receives the entropy-mixed state, draws from it, and rejects the command
 - **THEN** the returned state SHALL be reference-equal to the input state
+
+#### Scenario: Override replaces only its matching draw
+- **WHEN** a debug dice, casino or chance override is consumed in place of its matching random draw
+- **THEN** that draw SHALL not advance the RNG, while any independent random draw in the same transition SHALL retain its normal RNG behavior
 
 ### Requirement: Active membership invariants
 Eliminated ids SHALL be unique members of players; active ids SHALL be players minus eliminated. Setup groups SHALL partition active ids; pending and recorded rolls SHALL name only members of the current group. Playing order SHALL be a permutation of active ids and the turn owner SHALL be active. Setup and playing SHALL have at least two active participants.

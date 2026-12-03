@@ -7,7 +7,7 @@ export function Q(x: number): Money {
 import type { PlayerId } from './types.js';
 import type { GameEvent } from './engine.js';
 import { InvariantViolationError } from './invariants.js';
-export type BalanceChanged = GameEvent<{readonly playerId: PlayerId; readonly delta: Money; readonly balance: Money; readonly reason: 'starting-capital' | 'lap-reward' | 'purchase' | 'auction' | 'rent' | 'chance' | 'jail-fee' | 'casino' | 'build' | 'house-sale' | 'mortgage' | 'redeem'}, 'BalanceChanged'>;
+export type BalanceChanged = GameEvent<{readonly playerId: PlayerId; readonly delta: Money; readonly balance: Money; readonly reason: 'starting-capital' | 'lap-reward' | 'purchase' | 'auction' | 'rent' | 'chance' | 'jail-fee' | 'casino' | 'build' | 'house-sale' | 'mortgage' | 'redeem' | 'debug-adjustment'}, 'BalanceChanged'>;
 export type BalanceChangedEvent = BalanceChanged;
 export function startingCapital(n: number): Money {
   if (!Number.isInteger(n) || n < 2 || n > 6) throw new RangeError('Player count must be 2..6');

@@ -71,6 +71,7 @@ export const resignationCommands: CommandRegistry = {
       }
       if (winner !== null) {
         events.push({ type: 'GameEnded', payload: { winner, at: context.now, eliminations: next.eliminations, finalBalances: {...next.balances} } } satisfies GameEndedEvent);
+        if (next.debug) next = {...next,debug:{...next.debug,pausedRemainingMs:null}};
         return ok({ ...next, phase: 'finished', winner, finishedAt: context.now, setup: null, order: null, turn: null, purchase: null, auction: null }, events);
       }
       if (state.phase === 'setup') {
