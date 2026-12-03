@@ -311,6 +311,16 @@ onBeforeUnmount(() => {
     background: var(--bg-deep);
     box-shadow: var(--shadow-1);
   }
+  /* Keep the scroll clip off the fixed overlay; it blanks part of the Pixi canvas in Chromium. */
+  .game-dialogs:has([data-testid="bank-charge"]) {
+    transform: translate(0, 0);
+    overflow: visible;
+  }
+  .game-dialogs:has([data-testid="bank-charge"]) :deep([data-testid="bank-charge"]) {
+    max-height: max(0px, calc(min(70dvh, 520px) - 156px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
   .game:not([data-tab="board"]) :is(.turn-header, .board, .turn-column, .roster-column),
   .game:not([data-tab="journal"]) .journal-column,
   .game:not([data-tab="assets"]) .assets-column,
