@@ -8,6 +8,7 @@ import {replay} from '../session.js';
 import {gameEngine} from '../rules.js';
 import {projectState} from '../projection.js';
 import {projectEvents} from '../projection.js';
+import {rentFor} from '../rent.js';
 import type {GameCommand} from '../engine.js';
 
 const debugCmd=(g:ReturnType<typeof playingGame>,type:string,payload:unknown,actor='a'):GameCommand=>cmd(type,payload,{actor:player(actor),rev:g.state.revision});
@@ -204,6 +205,85 @@ describe('debug core',()=>{
     }
   });
 
+  it('requires and applies diceSum only for energy rent',()=>{
+    const energy=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:45000});
+    const energyCell=energy.state.board!.cells.find(c=>c.kind==='energy')!;
+    expect(debug(energy,'DebugGiveAsset',{assetId:energyCell.asset!.assetId,playerId:'b'}).kind).toBe('accepted');
+    const missing=direct(energy,'DebugMoveToken',{cell:energyCell.index});
+    expect(missing.kind).toBe('rejected');
+    if(missing.kind==='rejected'){
+      expect(missing.error.code).toBe('INVALID_PAYLOAD');
+      expect(missing.error.message).toMatch(/Energy rent requires diceSum/);
+      expect(missing.state).toBe(energy.state);
+      expect(missing.events).toEqual([]);
+    }
+    const moved=debug(energy,'DebugMoveToken',{cell:energyCell.index,diceSum:6});
+    expect(moved.kind).toBe('accepted');
+    expect(energy.state.rent).toMatchObject({kind:'energy',diceSum:6,amount:30,ownerId:pid('b')});
+    expect(energy.state.positions.a).toBe(energyCell.index);
+    expect(energy.state.turn).toMatchObject({rolled:true,doublesStreak:0,pendingBonus:false});
+
+    for(const kind of ['logistics','monopoly'] as const){
+      const g=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:45000});
+      const cell=g.state.board!.cells.find(c=>c.kind===kind)!;
+      expect(debug(g,'DebugGiveAsset',{assetId:cell.asset!.assetId,playerId:'b'}).kind).toBe('accepted');
+      const expected=rentFor(g.state,cell.asset!.assetId,null);
+      const result=debug(g,'DebugMoveToken',{cell:cell.index,diceSum:12});
+      expect(result.kind).toBe('accepted');
+      expect(g.state.rent).toMatchObject({kind:kind==='monopoly'?'regular':'logistics',diceSum:null,amount:expected,ownerId:pid('b')});
+      expect(g.state.positions.a).toBe(cell.index);
+      expect(g.state.turn).toMatchObject({rolled:true,doublesStreak:0,pendingBonus:false});
+    }
+  });
+
+  it('sets house count zero as an accepted no-op when already empty and removes a one-house entry',()=>{
+    const g=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:45000});
+    const group=g.state.board!.cells.filter(c=>c.kind==='monopoly').slice(0,2).map(c=>c.asset!.assetId);
+    const owned={...g.state,owners:Object.fromEntries(group.map(id=>[id,pid('a')])) as typeof g.state.owners};
+    const noOp=direct(g,'DebugSetHouses',{assetId:group[0],count:0},owned);
+    expect(noOp.kind).toBe('accepted');
+    if(noOp.kind==='accepted'){
+      expect(noOp.state.houses).not.toHaveProperty(group[0]!);
+      expect(noOp.events).toContainEqual(expect.objectContaining({type:'DebugActionApplied'}));
+    }
+    const oneHouse={...owned,houses:{[group[0]!]:1}};
+    const removed=direct(g,'DebugSetHouses',{assetId:group[0],count:0},oneHouse);
+    expect(removed.kind).toBe('accepted');
+    if(removed.kind==='accepted')expect(removed.state.houses).not.toHaveProperty(group[0]!);
+  });
+
+  it('validates resulting group counts for house changes',()=>{
+    const g=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:45000});
+    const group=g.state.board!.cells.filter(c=>c.kind==='monopoly').slice(0,2).map(c=>c.asset!.assetId);
+    const owned={...g.state,owners:Object.fromEntries(group.map(id=>[id,pid('a')])) as typeof g.state.owners};
+    const twoOne={...owned,houses:{[group[0]!]:2,[group[1]!]:1}};
+    const reduce=direct(g,'DebugSetHouses',{assetId:group[0],count:0},twoOne);
+    expect(reduce.kind).toBe('accepted');
+    if(reduce.kind==='accepted')expect(reduce.state.houses).toEqual({[group[1]!]:1});
+    const oneTwo={...owned,houses:{[group[0]!]:1,[group[1]!]:2}};
+    const increase=direct(g,'DebugSetHouses',{assetId:group[0],count:3},oneTwo);
+    expect(increase.kind).toBe('accepted');
+    if(increase.kind==='accepted')expect(increase.state.houses).toEqual({[group[0]!]:3,[group[1]!]:2});
+    const even={...owned,houses:{[group[0]!]:1,[group[1]!]:1}};
+    const stillUneven=direct(g,'DebugSetHouses',{assetId:group[0],count:3},even);
+    expect(stillUneven.kind).toBe('rejected');
+    if(stillUneven.kind==='rejected')expect(stillUneven.error.code).toBe('UNEVEN_BUILD');
+  });
+
+  it('transfers a mortgage intact while clearing the giver turn lock',()=>{
+    const g=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:45000});
+    const asset=g.state.board!.cells.find(c=>c.kind==='monopoly')!.asset!;
+    expect(debug(g,'DebugGiveAsset',{assetId:asset.assetId,playerId:'a'}).kind).toBe('accepted');
+    const mortgage={advance:(10*Math.floor(asset.price/20)) as never,lapsCompleted:3,pending:[pid('a'),pid('b')],lockedTurnId:g.state.turn!.turnId};
+    const mortgaged={...g.state,mortgages:{[asset.assetId]:mortgage}};
+    const transferred=direct(g,'DebugGiveAsset',{assetId:asset.assetId,playerId:'b'},mortgaged);
+    expect(transferred.kind).toBe('accepted');
+    if(transferred.kind==='accepted'){
+      expect(transferred.state.owners[asset.assetId]).toBe(pid('b'));
+      expect(transferred.state.mortgages[asset.assetId]).toEqual({...mortgage,lockedTurnId:null});
+    }
+  });
+
   it('clears a pause before starting a bonus turn',()=>{
     const g=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:120000});
     expect(debug(g,'DebugSetDice',{d1:1,d2:1}).kind).toBe('accepted');
@@ -295,6 +375,20 @@ describe('debug core',()=>{
     expect(pendingDeadlines(restored.state)).toEqual(pendingDeadlines(g.state));
   });
 
+  it('replays an open paused turn with the saved remaining duration and no deadline',()=>{
+    const g=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:600000});
+    const pauseAt=g.now+4000;
+    const paused=g.submit(debugCmd(g,'DebugPause',null),{at:pauseAt});
+    expect(paused.kind).toBe('accepted');
+    const remaining=g.state.debug?.pausedRemainingMs;
+    expect(remaining).toBe(596000);
+    expect(pendingDeadlines(g.state)).toEqual([]);
+    const restored=replay(gameEngine,g.session.log);
+    expect(restored.state).toEqual(g.state);
+    expect(restored.state.debug?.pausedRemainingMs).toBe(remaining);
+    expect(pendingDeadlines(restored.state)).toEqual(pendingDeadlines(g.state));
+  });
+
   it('covers debug rejection codes and preserves rejected state',()=>{
     const g=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:45000});
     const rejected=(type:string,payload:unknown,code:string,state=g.state,actor='a')=>{
@@ -324,9 +418,10 @@ describe('debug core',()=>{
     rejected('DebugSetHouses',{assetId:asset.assetId,count:1},'GROUP_INCOMPLETE');
     const group=g.state.board!.cells.filter(c=>c.kind==='monopoly'&&c.asset?.groupId===asset.groupId).map(c=>c.asset!.assetId);
     const complete={...g.state,owners:Object.fromEntries(group.map(id=>[id,pid('a')])) as typeof g.state.owners};
-    rejected('DebugSetHouses',{assetId:group[0],count:2},'UNEVEN_BUILD',{...complete,houses:{[group[0]!]:0,[group[1]!]:1}});
+    rejected('DebugSetHouses',{assetId:group[0],count:3},'UNEVEN_BUILD',{...complete,houses:{[group[0]!]:1,[group[1]!]:1}});
     rejected('DebugSetHouses',{assetId:group[0],count:0},'GROUP_MORTGAGED',{...complete,mortgages:{[group[0]!]:{} as never}});
     rejected('DebugMoveToken',{cell:1},'NOT_ACTIVE_PLAYER',g.state,'b');
+    rejected('DebugMoveToken',{cell:1,diceSum:13},'INVALID_PAYLOAD');
     const rolled=direct(g,'DebugMoveToken',{cell:0});
     if(rolled.kind==='accepted')rejected('DebugMoveToken',{cell:1},'ALREADY_ROLLED',rolled.state);
     rejected('DebugMoveToken',{cell:1},'IN_JAIL',{...g.state,jail:{a:{attemptsUsed:0}}});

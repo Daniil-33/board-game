@@ -53,7 +53,8 @@ Every debug command uses a revision expectation and a player actor. The engine's
 | `DebugResume` | Payload is not null | `INVALID_PAYLOAD` | Reused |
 | `DebugResume` | Ordinary game (`state.debug === null`) | `NOT_DEBUG_ROOM` | New |
 | `DebugResume` | Turn is not paused | `TIMER_NOT_PAUSED` | New |
-| `DebugMoveToken` | Payload malformed or cell is not an integer on the board ring | `INVALID_PAYLOAD` | Reused |
+| `DebugMoveToken` | Payload malformed, cell is not an integer on the board ring, or optional `diceSum` is not an integer in 2..12 | `INVALID_PAYLOAD` | Reused |
+| `DebugMoveToken` | Energy rent is due to another active player and `diceSum` is missing | `INVALID_PAYLOAD` | Reused |
 | `DebugMoveToken` | Ordinary game (`state.debug === null`) | `NOT_DEBUG_ROOM` | New |
 | `DebugMoveToken` | Auction, purchase decision, rent or bank charge is open | `DEBUG_BLOCKED_PENDING_DECISION` | New (required by design) |
 | `DebugMoveToken` | Actor is not the current turn owner | `NOT_ACTIVE_PLAYER` | Reused |

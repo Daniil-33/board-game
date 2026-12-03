@@ -7,6 +7,7 @@ import { creditBalance } from './money.js';
 import { after } from './deadlines.js';
 import { landOn } from './special-cells.js';
 import { closeTurn } from './turns.js';
+import { rentQuotes } from './rent.js';
 
 const record = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const blocked = (s: GameState) => s.auction !== null || s.purchase !== null || s.rent !== null || s.charge != null;
@@ -14,7 +15,7 @@ const action = (actorId: PlayerId, name: string, details: unknown): GameEvent =>
 const actorId = (c:GameCommand) => (c.actor as {readonly kind:'player';readonly id:PlayerId}).id;
 export type DebugEvent = GameEvent<{readonly actorId:PlayerId;readonly action:string;readonly details:unknown},'DebugActionApplied'> | GameEvent<{readonly kind:'dice'|'casino'|'chance';readonly value:unknown},'DebugOverrideUsed'>;
 export type DebugPauseEnded = GameEvent<{readonly reason:'purchase'|'auction'},'DebugPauseEnded'>;
-const invalid = (name: string) => fail('INVALID_PAYLOAD',`${name} has malformed payload`);
+const invalid = (name: string, reason?: string) => fail('INVALID_PAYLOAD',reason ?? `${name} has malformed payload`);
 
 function debugRegistry(names: readonly string[], handle: (s: GameState, c: GameCommand, now: Timestamp) => ReturnType<typeof ok> | ReturnType<typeof fail>): CommandRegistry {
   return Object.fromEntries(names.map(type => [type, {
@@ -60,6 +61,7 @@ const actions = debugRegistry(['DebugMoveToken','DebugAdjustMoney','DebugGiveAss
   const p=c.payload;
   if(!record(p))return invalid(c.type);
   if(c.type==='DebugMoveToken'&&(!Number.isInteger(p.cell)||Number(p.cell)<0||Number(p.cell)>=CLASSIC_40.size))return invalid(c.type);
+  if(c.type==='DebugMoveToken'&&p.diceSum!==undefined&&(!Number.isInteger(p.diceSum)||Number(p.diceSum)<2||Number(p.diceSum)>12))return invalid(c.type,'diceSum must be an integer from 2 through 12');
   if(c.type==='DebugAdjustMoney'&&(typeof p.playerId!=='string'||!Number.isSafeInteger(p.delta)||Number(p.delta)%10!==0))return invalid(c.type);
   if(c.type==='DebugGiveAsset'&&(typeof p.assetId!=='string'||typeof p.playerId!=='string'))return invalid(c.type);
   if(c.type==='DebugSetHouses'&&(!Number.isInteger(p.count)||Number(p.count)<0||Number(p.count)>4||typeof p.assetId!=='string'))return invalid(c.type);
@@ -68,8 +70,15 @@ const actions = debugRegistry(['DebugMoveToken','DebugAdjustMoney','DebugGiveAss
     if(c.actor.kind!=='player'||c.actor.id!==s.turn!.playerId)return fail('NOT_ACTIVE_PLAYER','Only the current player may move');
     if(s.turn!.rolled)return fail('ALREADY_ROLLED','Turn has already rolled');
     if(Object.hasOwn(s.jail,c.actor.id))return fail('IN_JAIL','A jailed player cannot be moved');
-    const playerId=c.actor.id, direct={...s,positions:{...s.positions,[playerId]:Number(p.cell)},turn:{...s.turn!,rolled:true,doublesStreak:0,pendingBonus:false}};
-    const landed=landOn(direct,playerId,0);
+    const playerId=c.actor.id, cell=CLASSIC_40.cells[Number(p.cell)]!, boardCell=s.board!.cells[Number(p.cell)]!;
+    if(cell.kind==='energy'&&boardCell.asset){
+      const ownerId=s.owners[boardCell.asset.assetId];
+      const quote=rentQuotes(s)[boardCell.asset.assetId];
+      const energyRentDue=ownerId!==undefined&&ownerId!==playerId&&!s.eliminated.includes(ownerId)&&!s.mortgages[boardCell.asset.assetId]&&quote?.kind==='energy'&&quote.holdings>0;
+      if(energyRentDue&&p.diceSum===undefined)return invalid(c.type,'Energy rent requires diceSum (2 through 12)');
+    }
+    const direct={...s,positions:{...s.positions,[playerId]:Number(p.cell)},turn:{...s.turn!,rolled:true,doublesStreak:0,pendingBonus:false}};
+    const landed=landOn(direct,playerId,cell.kind==='energy'?Number(p.diceSum??0):0);
     if('closed' in landed&&landed.closed){const closed=closeTurn(landed.state,'sent-to-jail',now);return ok(closed.state,[action(playerId,c.type,p),...landed.events,...closed.events]);}
     return ok(landed.state,[action(playerId,c.type,p),...landed.events]);
   }
@@ -106,9 +115,13 @@ const actions = debugRegistry(['DebugMoveToken','DebugAdjustMoney','DebugGiveAss
   const owners=new Set(group.map(id=>s.owners[id]));
   if(owners.size!==1||owners.has(undefined))return fail('GROUP_INCOMPLETE','Whole group must be owned');
   if(s.mortgages[assetId])return fail('GROUP_MORTGAGED','Asset is mortgaged');
-  const count=Number(p.count), low=Math.min(...group.map(id=>s.houses[id]??0)), high=Math.max(...group.map(id=>s.houses[id]??0));
-  if(count>low+1||count<high-1)return fail('UNEVEN_BUILD','House count violates even building');
-  return ok({...s,houses:{...s.houses,[assetId]:count}},[action(actorId(c),c.type,p)]);
+  const count=Number(p.count);
+  const resultingCounts=group.map(id=>id===assetId?count:s.houses[id]??0);
+  if(Math.max(...resultingCounts)-Math.min(...resultingCounts)>1)return fail('UNEVEN_BUILD','House count violates even building');
+  const houses={...s.houses};
+  if(count===0)delete houses[assetId];
+  else houses[assetId]=count;
+  return ok({...s,houses},[action(actorId(c),c.type,p)]);
 });
 
 export const debugCommands:CommandRegistry={...setters,...actions};

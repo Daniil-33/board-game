@@ -134,11 +134,23 @@ Every `Debug*` command SHALL reject an ordinary game with `NOT_DEBUG_ROOM` and l
 - **THEN** pause and resume SHALL remain available and SHALL not settle or change that payment
 
 ### Requirement: Debug token movement
-`DebugMoveToken {cell}` SHALL be available to the current turn owner before rolling. It SHALL set the position without lap reward or mortgage-lap processing, mark the turn rolled with no double bonus, and apply the normal landing effect.
+`DebugMoveToken {cell, diceSum?}` SHALL move the current player before rolling with no lap processing, mark the turn rolled without a double bonus, and apply normal landing effects. Optional `diceSum` SHALL be an integer 2..12. It is required only when landing on an unmortgaged energy asset with rent due to another active player, and then affects only energy rent. On other landings it is ignored.
 
 #### Scenario: Move to a landing cell
 - **WHEN** the current turn owner moves their token to a valid cell before rolling
 - **THEN** the token SHALL move directly, the turn SHALL count as rolled without a double, and normal landing effects SHALL occur
+
+#### Scenario: Charge energy rent using the supplied dice sum
+- **WHEN** a move lands on an unmortgaged energy asset owned by another active player
+- **THEN** the command SHALL require `diceSum` from 2 through 12 and SHALL use it only for energy rent, without affecting position, lap reward or doubles
+
+#### Scenario: Require dice sum only when energy rent is due
+- **WHEN** a move lands on an energy asset without a rent owed to another active player
+- **THEN** `diceSum` MAY be omitted and SHALL not affect the landing
+
+#### Scenario: Ignore dice sum for other landings
+- **WHEN** a valid `diceSum` is supplied for a logistics, monopoly or other landing
+- **THEN** it SHALL be ignored and SHALL not change movement, rent or double status
 
 #### Scenario: Move across the start cell
 - **WHEN** a debug token move changes the position from one side of cell 0 to the other
@@ -195,11 +207,23 @@ Every `Debug*` command SHALL reject an ordinary game with `NOT_DEBUG_ROOM` and l
 - **THEN** the command SHALL reject with `NOT_AN_ASSET` or `GROUP_HAS_HOUSES`
 
 ### Requirement: Debug house setting
-`DebugSetHouses {assetId, count}` SHALL set a buildable asset's houses to an integer 0 through 4 only when one player owns the whole group, even-building remains valid, and the target asset is not mortgaged. It SHALL bypass cost and build quota.
+`DebugSetHouses {assetId, count}` SHALL set a buildable asset's houses to an integer 0 through 4 only when one player owns the whole group, the resulting group has a maximum-minus-minimum house count of at most 1, and the target asset is not mortgaged. Setting the count to 0 SHALL remove the asset's entry from the houses record. Setting an already empty asset to 0 SHALL be accepted as a no-op and still emit `DebugActionApplied`. The command SHALL bypass cost and build quota.
 
 #### Scenario: Set houses while preserving invariants
 - **WHEN** a valid count preserves whole-group ownership and even building on an unmortgaged asset
 - **THEN** the house count SHALL change without cost or quota use
+
+#### Scenario: Remove houses down to zero
+- **WHEN** a valid house change sets a count from 1 or more to 0
+- **THEN** the asset SHALL be absent from the houses record and the result SHALL pass invariants
+
+#### Scenario: Set zero on an empty asset
+- **WHEN** an owned buildable asset has no houses and count 0 is requested
+- **THEN** the command SHALL be accepted as a no-op and emit `DebugActionApplied`
+
+#### Scenario: Validate the resulting group
+- **WHEN** a house count is changed
+- **THEN** the target's requested count SHALL replace its current count for the even-building check, which SHALL reject only when resulting max minus min exceeds 1
 
 #### Scenario: Reject illegal asset or group
 - **WHEN** the asset is not buildable, the whole group is not owned by one player, the count breaks even building, or the target asset is mortgaged
@@ -232,8 +256,8 @@ Every accepted debug command SHALL emit `DebugActionApplied {actorId, action, de
 Debug settings, pending overrides and pause data SHALL be part of deterministic core state so replay from a snapshot and ordered command tail reproduces exact state and events. New games SHALL use `core-10`, and `core-9` snapshots SHALL upgrade by adding `debug: null`.
 
 #### Scenario: Replay pending overrides and pause
-- **WHEN** a debug log is replayed from its snapshot through commands that set overrides and pause a turn
-- **THEN** the replayed state, events and pending deadlines SHALL equal live execution
+- **WHEN** a debug log ends while a turn is paused with non-null remaining time
+- **THEN** the replayed state and pending deadlines SHALL equal live execution, including the saved pause duration and omitted turn deadline
 
 #### Scenario: Upgrade ordinary core-9 snapshot
 - **WHEN** a persisted core-9 state is upgraded
