@@ -32,7 +32,7 @@ function choose(type: 'PlaceCasinoBet' | 'DeclineCasino'): void {
 
 <template>
   <section v-if="offer && !ownDecision" class="casino-status" data-testid="casino-status" aria-live="polite">{{ t('casino.other_player', { player: nameOf(offer.playerId) }) }}</section>
-  <SpecialCellDialog v-else-if="offer && ownDecision" v-model:open="surfaceOpen" :title="t('casino.title')">
+  <SpecialCellDialog v-else-if="offer && ownDecision" mobile-mode="sheet" v-model:open="surfaceOpen" :title="t('casino.title')">
     <section class="asset-card decision-panel casino-panel" data-testid="casino-panel">
       <h2>{{ t('casino.title') }}</h2><p>{{ t('casino.limit', { amount: formatMoney(ceiling) }) }}</p>
       <BetStepper v-model="amount" :ceiling="ceiling" :label="t('casino.amount')" />

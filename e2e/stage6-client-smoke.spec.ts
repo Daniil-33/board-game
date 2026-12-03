@@ -68,7 +68,7 @@ test('stage 6 client: casino bet and decline', async ({ actors }, info) => {
   await expect(player.page.locator(sel('casino-panel'))).toBeVisible();
   for (const observer of players.filter(item => item !== player)) await expect(observer.page.locator(sel('casino-status'))).toContainText('в казино');
   await desktopFits(players);
-  await assertMobileSheet(player, 'casino-panel', true);
+  await assertMobileSheet(player, 'casino-panel');
   await shoot(players, info, 's6-casino-bet');
   await click(players, player, 'casino-bet');
   expect(same(players, 'CasinoResolved').payload).toMatchObject({ playerId: player.id, amount: 10 });

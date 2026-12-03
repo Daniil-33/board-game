@@ -178,7 +178,7 @@ jobs:
           # Read-only SELECT of the game_results row (stage 5 winner scenario).
           E2E_FIXTURE_SQL_COMMAND: docker compose -p s4-fixtures -f docker-compose.yml -f docker-compose.fixtures.yml exec -T -e PGOPTIONS=-cdefault_transaction_read_only=on db psql -U game -d game -At
           WEB_PORT: '8082'
-      - name: Preserve fixture report and logs
+      - name: Preserve stage 4 and 5 report and logs
         if: always()
         run: |
           mkdir -p evidence
@@ -186,6 +186,38 @@ jobs:
             test ! -f playwright-report/results.json || cp playwright-report/results.json evidence/fixture-results.json
           fi
           WEB_PORT=8082 docker compose -p s4-fixtures -f docker-compose.yml -f docker-compose.fixtures.yml logs --no-color > evidence/fixture-compose.log 2>&1
+      - name: Stop CSPRNG fixture stack before deterministic viewport reproduction
+        if: steps.fixtures.outcome == 'success'
+        run: WEB_PORT=8082 docker compose -p s4-fixtures -f docker-compose.yml -f docker-compose.fixtures.yml down -v
+      - name: Stage 6 mobile charge and reveal regression (isolated seed streams)
+        id: mobile-regression
+        if: steps.fixtures.outcome == 'success'
+        run: |
+          run_mobile_case() {
+            case_name="$1"
+            seed="$2"
+            grep="$3"
+            free -m
+            E2E_TEST_SEED="$seed" docker compose -p s4-fixtures -f docker-compose.yml -f docker-compose.fixtures.yml -f docker-compose.e2e.yml up --build -d --wait
+            E2E_FIXTURES=1 E2E_BASE_URL=http://127.0.0.1:8082 E2E_TEST_SEED="$seed" E2E_RESPONSIVE_EVIDENCE_DIR="evidence/mobile-${case_name}" pnpm test:e2e e2e/mobile-charge-fix.spec.ts --grep "$grep" --output="test-results/mobile-${case_name}"
+            mkdir -p evidence
+            cp playwright-report/results.json "evidence/mobile-${case_name}-results.json"
+            E2E_TEST_SEED="$seed" docker compose -p s4-fixtures -f docker-compose.yml -f docker-compose.fixtures.yml -f docker-compose.e2e.yml logs --no-color > "evidence/mobile-${case_name}-compose.log" 2>&1
+            E2E_TEST_SEED="$seed" docker compose -p s4-fixtures -f docker-compose.yml -f docker-compose.fixtures.yml -f docker-compose.e2e.yml down -v
+          }
+          run_mobile_case chance-gain 16 'chance gain'
+          run_mobile_case chance-loss 4 'chance loss charge'
+          run_mobile_case casino-result 4 'casino result'
+          run_mobile_case casino-decision 4 'casino decision'
+          run_mobile_case jail-choice 4 'jail choice'
+        env:
+          WEB_PORT: '8082'
+      - name: Preserve stage 6 mobile report and logs
+        if: always() && steps.mobile-regression.outcome != 'skipped'
+        run: |
+          mkdir -p evidence
+          test ! -f playwright-report/results.json || cp playwright-report/results.json evidence/mobile-regression-results.json
+          WEB_PORT=8082 E2E_TEST_SEED=4 docker compose -p s4-fixtures -f docker-compose.yml -f docker-compose.fixtures.yml -f docker-compose.e2e.yml logs --no-color > evidence/mobile-regression-compose.log 2>&1 || true
       - name: Sanitize artifacts
         id: sanitize
         if: always()
