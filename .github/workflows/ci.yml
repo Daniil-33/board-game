@@ -300,7 +300,9 @@ jobs:
           run_case() {
             local name="$1" seed="$2" title="$3"
             fresh_stack "$seed"
+            rm -f playwright-report/results.json
             pnpm test:e2e e2e/stage6-e2e.spec.ts --grep "$title" --output="test-results/stage6-$name"
+            python3 scripts/assert-playwright-result-counts.py playwright-report/results.json --expected 1 --skipped 0 --unexpected 0
             mkdir -p evidence
             cp playwright-report/results.json "evidence/stage6-$name-results.json"
           }
