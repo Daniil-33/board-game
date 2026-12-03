@@ -2,13 +2,13 @@
 
 ```yaml
 id: EFF-debug-mode
-revision: 1
+revision: 2
 project: economic-board-game
 repo: github.com/Daniil-33/board-game
-created_at: 2026-11-20T18:10:00Z
-source_commit: 12cbc19 # plus the docs PR that adds this file
+created_at: 2026-12-03T20:45:00Z # r1: 2026-11-20T18:10:00Z
+source_commit: cbb96d4 # stage 6 accepted; plus the docs PR that adds r2
 owner: cto
-status: proposed
+status: active
 starts_after: EFF-stage-6-special-cells accepted by the CTO
 ```
 
@@ -85,12 +85,21 @@ Every member of a debug room may use them (owner answer 2). The actions:
    - The landing effects apply as for a normal move: purchase, rent, casino,
      chance and "В тюрьму".
    - The turn counts as rolled, and it is not a double.
+   - **[CTO r2]** A debug move across Start counts as no lap for anything:
+     no lap reward and no mortgage collective-lap count.
+   - **[CTO r2]** A jailed active player cannot be moved. The move is
+     rejected with a reason; the dice override covers every jail outcome.
 9. **Money.** Give money to any active player from the bank, or take money
    from them to the bank. The amount is a multiple of 10, and taking cannot
    bring a balance below zero. No debt arises.
 10. **Assets and houses.** Give any free or owned asset to any active player.
     Set 0-4 houses on an asset whose group its owner fully owns. Neither
     action costs anything, uses a quota or creates a debt.
+    - **[CTO r2]** A mortgaged asset moves with its mortgage unchanged
+      (advance, remaining laps, pending state). The giver's redeem lock on it
+      is cleared, so the new owner follows the normal redeem rules.
+    - **[CTO r2]** Giving an asset out of a group that has houses is rejected
+      with a reason; set the group's houses to 0 first.
 11. **Invariants.** A debug action that would break a core invariant is
     rejected with a reason, for example uneven houses, houses on a mortgaged
     asset, or an action during an auction or open payment where the Team
@@ -103,6 +112,9 @@ Every member of a debug room may use them (owner answer 2). The actions:
     It appears in the journal marked "отладка" with who did it. Dice, casino
     and chance overrides are shown when they are used, not when they are set.
     **[CTO]** The override is visible to everyone; nothing is hidden.
+    **[CTO r2]** A pending override is visible to all players in the debug
+    panel and the projection from the moment it is set; the journal entry is
+    written when the override is used.
 13. **Determinism.** Debug actions and overrides are logged commands that go
     through the core, so replay and recovery stay deterministic. A server
     restart preserves:
@@ -234,6 +246,11 @@ Escalate to the CTO:
   5. Money given and taken, and a pause and resume.
   6. A server restart with pending overrides and a paused timer.
   7. An ordinary room rejects every debug command and shows no panel.
+  8. **[CTO r2]** On STAGING, at 390x844, a debug room reproduces a chance
+     loss followed by a bank charge. The evidence has the screenshot and the
+     pixel metric accepted in stage 6 (all 40 board cells drawn, the charge
+     sheet inside the viewport). This replaces the on-staging check that
+     stage 6 deferred to this effort.
 - App/design pairs at 1440x900 and 390x844 for room creation with debug
   options and for the debug panel.
 - ROADMAP.md "Сделано" is updated.
@@ -241,6 +258,16 @@ Escalate to the CTO:
 ## Revision history
 
 - 1: initial handoff.
+- 2: readiness review against cbb96d4 after the stage-6 acceptance
+  (/srv/agents/evidence/EFF-debug-mode/readiness-r1-vs-cbb96d4.md). Adds CTO
+  rulings G1-G5 to criteria 8, 10 and 12 and completion evidence item 8.
+  Accepted Team Lead design interpretations, recorded here for reviewers:
+  the pause freezes the turn deadline including the forced-roll continuation,
+  while purchase and auction timers keep running; during an auction, a
+  purchase decision or an open rent or bank charge, move, money and asset
+  actions are blocked, while overrides and pause stay allowed; debug state
+  lives in the core with a rules-version bump and an upgradeState step; the
+  mobile panel is a bottom sheet opened from the mobile navigation.
 
 ## Acceptance
 
