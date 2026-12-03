@@ -8,7 +8,7 @@ export const STAGE5_FIXTURE_NAMES = ['mortgage-expiry', 'liquidation-tier-1', 'l
   'liquidation-tier-3', 'bankruptcy', 'final-bankruptcy', 'mortgage-restart',
   'liquidation-multi-tier', 'bankruptcy-houses'] as const;
 type Stage5FixtureName = typeof STAGE5_FIXTURE_NAMES[number];
-export const STAGE6_FIXTURE_NAMES = ['jail-choice', 'casino-decision', 'open-charge', 'redeem-locked', 'pre-roll-chance'] as const;
+export const STAGE6_FIXTURE_NAMES = ['jail-choice', 'casino-decision', 'open-charge', 'redeem-locked', 'pre-roll-chance', 'chance-liquidation'] as const;
 type Stage6FixtureName = typeof STAGE6_FIXTURE_NAMES[number];
 
 export const FIXTURE_NAMES = ['regular-rent', 'full-group-rent', 'logistics-rent', 'energy-rent',
@@ -118,6 +118,15 @@ function stage6Fixture(name: Stage6FixtureName, session: FixtureSession): GameSt
   if (name === 'pre-roll-chance') {
     const target = CLASSIC_40.cells.find(cell => cell.kind === 'chance')!;
     const next = { ...state, positions: { ...state.positions, [playerId]: (target.index + 40 - 7) % 40 }, turn: { ...state.turn!, rolled: false } };
+    checkInvariants(next);
+    return next;
+  }
+  if (name === 'chance-liquidation') {
+    const target = CLASSIC_40.cells.find(cell => cell.kind === 'chance' && cell.index > 7)!;
+    const holdings = state.board!.cells.filter(cell => cell.asset);
+    const next = { ...state, owners: Object.fromEntries(holdings.map(cell => [cell.asset!.assetId, playerId])),
+      balances: { ...state.balances, [playerId]: 0 as Money },
+      positions: { ...state.positions, [playerId]: (target.index + 40 - 7) % 40 }, turn: { ...state.turn!, rolled: false } };
     checkInvariants(next);
     return next;
   }

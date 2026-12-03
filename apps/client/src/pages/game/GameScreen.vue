@@ -297,19 +297,40 @@ onBeforeUnmount(() => {
   .desktop-top-bar { display: none; }
   .game { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .game-dialogs:has([data-testid="jail-choice"]),
-  .game-dialogs:has([data-testid="bank-charge"]) {
+  .game-dialogs:has([data-testid="bank-charge"]),
+  .game-dialogs:has([data-testid="casino-panel"]) {
     position: fixed;
     z-index: 20;
     inset: auto 0 calc(68px + env(safe-area-inset-bottom));
     width: 100%;
     max-width: none;
     max-height: min(70dvh, 520px);
-    overflow: auto;
+    overflow: visible;
+    display: flex;
+    flex-direction: column;
     padding: var(--space-3);
     border: 1px solid var(--border-strong);
     border-radius: var(--design-radius-xl) var(--design-radius-xl) 0 0;
     background: var(--bg-deep);
     box-shadow: var(--shadow-1);
+  }
+  /* Keep the clip and desktop centring off either fixed sheet host. The scroll area belongs to its card. */
+  .game-dialogs:has([data-testid="jail-choice"]),
+  .game-dialogs:has([data-testid="bank-charge"]),
+  .game-dialogs:has([data-testid="casino-panel"]) {
+    transform: none;
+  }
+  .game-dialogs:has([data-testid="jail-choice"]) :deep(.event-reveal),
+  .game-dialogs:has([data-testid="bank-charge"]) :deep(.event-reveal) {
+    flex: 0 0 auto;
+  }
+  .game-dialogs:has([data-testid="jail-choice"]) :deep([data-testid="jail-choice"]),
+  .game-dialogs:has([data-testid="bank-charge"]) :deep([data-testid="bank-charge"]),
+  .game-dialogs:has([data-testid="casino-panel"]) :deep([data-testid="casino-panel"]) {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .game:not([data-tab="board"]) :is(.turn-header, .board, .turn-column, .roster-column),
   .game:not([data-tab="journal"]) .journal-column,
