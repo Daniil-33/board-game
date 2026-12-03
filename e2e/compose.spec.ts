@@ -3,7 +3,7 @@ import { AUCTION_RESPONSE_MS, CONTINUATION_MS } from '../packages/game-core/src/
 import playwrightConfig from '../playwright.config';
 import { execFileSync } from 'node:child_process';
 import { cellRect } from '../apps/client/src/widgets/board/layout';
-import { test, expect, sel, createRoom, join, start, setup, active, action, resign, waitGameReady, captureScreens, assertBoardBannerGeometry, assertJournalEntryBelowHeading } from './helpers';
+import { test, expect, sel, createRoom, join, start, setup, active, action, resign, waitGameReady, captureScreens, observeBoardBannerGeometry, assertBoardBannerGeometry, assertJournalEntryBelowHeading } from './helpers';
 
 test('three guests: setup, movement, reload, server restart and resignation to winner', async ({ actors }, info) => {
   test.skip(process.env['E2E_DETERMINISTIC'] === '1', 'Recovery uses production CSPRNG');
@@ -178,6 +178,7 @@ test('seed 129: setup tie, three doubles jail before movement and first final-ru
   await roll(afterJail, [4, 2], ['DiceRolled', 'PlayerMoved', 'PurchaseOffered']);
   await endTurn(afterJail, players);
   const jailPosition = prisoner.view!.positions[prisoner.id];
+  await observeBoardBannerGeometry(prisoner.page);
   const attempt = await roll(prisoner, [4, 5], ['DiceRolled', 'JailAttemptFailed']);
   expect(prisoner.view!.jail[prisoner.id]).toEqual({ attemptsUsed: 1 });
   expect(attempt.map(e => e.type)).toEqual(['DiceRolled', 'JailAttemptFailed']);
