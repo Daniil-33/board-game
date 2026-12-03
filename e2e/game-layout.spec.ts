@@ -399,36 +399,66 @@ test('purchase observers keep the board in the viewport at desktop sizes', async
   for (const guest of players.slice(1)) await join(guest, room);
   await start(players);
   await setup(players);
-  const purchase = () => host.view?.purchase ?? null;
-  const auction = () => host.view?.auction ?? null;
-  const rent = () => host.view?.rent ?? null;
 
   const resolveInterruptions = async () => {
-    while (purchase() || auction() || rent()) {
-      if (purchase()) {
-        const buyer = players.find(player => player.id === purchase()!.playerId)!;
+    while (true) {
+      const view = await synchronizedView(players);
+      if (view.purchase) {
+        const buyer = players.find(player => player.id === view.purchase!.playerId)!;
         await action(buyer, 'start-auction');
         await syncToActor(players, buyer);
-      } else if (auction()) {
-        const responder = players.find(player => player.id === auction()!.responder)!;
+      } else if (view.auction) {
+        const responder = players.find(player => player.id === view.auction!.responder)!;
         await action(responder, 'pass');
         await syncToActor(players, responder);
-      } else {
-        const payer = players.find(player => player.id === rent()!.payerId)!;
+      } else if (view.rent) {
+        const payer = players.find(player => player.id === view.rent!.payerId)!;
         await action(payer, 'pay-rent');
         await syncToActor(players, payer);
+      } else if (view.charge) {
+        const payer = players.find(player => player.id === view.charge!.payerId)!;
+        await action(payer, 'pay-charge');
+        await syncToActor(players, payer);
+      } else if (view.casino) {
+        const gambler = players.find(player => player.id === view.casino!.playerId)!;
+        await action(gambler, 'casino-decline');
+        await syncToActor(players, gambler);
+      } else if (view.turn && !view.turn.rolled && view.jail[view.turn.playerId]) {
+        const prisoner = players.find(player => player.id === view.turn!.playerId)!;
+        await action(prisoner, 'jail-roll');
+        await syncToActor(players, prisoner);
+      } else {
+        const reveals = players.map(player => player.page.locator(sel('special-event-reveal')));
+        const revealIsVisible = await Promise.all(reveals.map(reveal => reveal.isVisible()));
+        if (revealIsVisible.some(Boolean)) {
+          // Chance and casino reveals are timed presentation state, not game commands.
+          // Let that transient layer clear before the next random-walk click.
+          await Promise.all(reveals.map(reveal => expect(reveal).toHaveCount(0)));
+          continue;
+        }
+        return;
       }
     }
   };
 
   for (let roll = 0; roll < 40; roll++) {
     await resolveInterruptions();
-    if (purchase()) break;
-    const roller = players.find(player => player.id === host.view!.turn?.playerId)!;
+    // A chance interruption can end a turn while one client still projects the old roller.
+    // Select only after every client has converged on one current view revision.
+    const view = await synchronizedView(players);
+    if (view.purchase) break;
+    const roller = players.find(player => player.id === view.turn?.playerId)!;
+    if (view.turn?.rolled) {
+      await action(roller, 'EndTurn');
+      await syncToActor(players, roller);
+      continue;
+    }
+    await expect(roller.page.locator(sel('RollDice'))).toBeEnabled();
     await action(roller, 'RollDice');
     await syncToActor(players, roller);
-    if (purchase()) {
-      const buyerId = purchase()!.playerId;
+    const afterRoll = await synchronizedView(players);
+    if (afterRoll.purchase) {
+      const buyerId = afterRoll.purchase.playerId;
       const buyer = players.find(player => player.id === buyerId)!;
       const observer = players.find(player => player.id !== buyerId)!;
       for (const [width, height] of [[1440, 900], [1920, 1080]] as const) {
@@ -459,7 +489,7 @@ test('purchase observers keep the board in the viewport at desktop sizes', async
       await expect(buyer.page.locator(sel('start-auction'))).toBeInViewport();
       await action(buyer, 'start-auction');
       await syncToActor(players, buyer);
-      const auctionState = host.view!.auction!;
+      const auctionState = (await synchronizedView(players)).auction!;
       const responder = players.find(player => player.id === auctionState.responder)!;
       const auctionObserver = players.find(player => player.id !== auctionState.responder)!;
       await captureScreens(responder.page, 'auction');
@@ -470,12 +500,27 @@ test('purchase observers keep the board in the viewport at desktop sizes', async
       return;
     }
     await resolveInterruptions();
-    if (roller.view!.turn?.playerId === roller.id && roller.view!.turn.rolled) await action(roller, 'EndTurn');
+    const afterInterruptions = await synchronizedView(players);
+    if (afterInterruptions.turn?.rolled) {
+      const currentRoller = players.find(player => player.id === afterInterruptions.turn!.playerId)!;
+      await action(currentRoller, 'EndTurn');
+      await syncToActor(players, currentRoller);
+    }
   }
   throw new Error('No purchase decision reached after 40 rolls');
 });
 
 async function syncToActor(players: import('./helpers').Actor[], actor: import('./helpers').Actor) {
-  const revision = actor.view!.revision;
-  for (const player of players) await expect.poll(() => player.view?.revision).toBe(revision);
+  await expect.poll(() => {
+    const revision = actor.view?.revision;
+    return revision !== undefined && players.every(player => player.view?.revision === revision);
+  }).toBe(true);
+}
+
+async function synchronizedView(players: import('./helpers').Actor[]) {
+  await expect.poll(() => {
+    const revisions = players.map(player => player.view?.revision);
+    return revisions.every(revision => revision !== undefined) && new Set(revisions).size === 1;
+  }).toBe(true);
+  return players[0]!.view!;
 }
