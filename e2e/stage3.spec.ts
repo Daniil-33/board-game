@@ -18,8 +18,9 @@ const TRANSPORT_MS = 1_000;
 const expectTimeout = playwrightConfig.expect!.timeout!;
 /** Tight polling for the many short waits of a bidding round. */
 const fast = { intervals: [20] };
-/** Derived from the 10-run gap: midpoint of min owned (0.75) and max negative (0). */
-const OWNER_MARKER_MATCH_FRACTION = 0.375;
+/** Derived from the final sampler gap: midpoint of mobile CI owned (0.50) and max negative (0). */
+const OWNER_MARKER_MATCH_FRACTION = 0.25;
+const OWNER_MARKER_OVERLAY_HIDE_STYLE = '.game-dialogs, .ds-toast-viewport, .purchase-status, .mobile-nav, .turn-header, .journal-column, .ds-overlay, .ds-dialog, .ds-float { visibility: hidden !important; }';
 
 function markerFractionReached(samples: { pixels: number[] }[], colors: number[]): boolean {
   if (samples.length === 0) return false;
@@ -28,6 +29,7 @@ function markerFractionReached(samples: { pixels: number[] }[], colors: number[]
 }
 
 function markerExpectationPasses(samples: { pixels: number[] }[], expectedColor: number | null, activeColors: number[]): boolean {
+  if (samples.length === 0) return false;
   return expectedColor === null
     ? !markerFractionReached(samples, activeColors)
     : markerFractionReached(samples, [expectedColor]);
@@ -37,16 +39,28 @@ test('owner marker fraction distinguishes absent, owned and wrong-colour markers
   const playerP = 0x34e3b0;
   const playerQ = 0x3ba7ff;
   const background = 0x24313d;
-  const groups = (count: number, color: number | null) => Array.from({ length: 24 }, (_, index) => ({
+  const groups = (total: number, count: number, color: number | null) => Array.from({ length: total }, (_, index) => ({
     pixels: Array(9).fill(color !== null && index < count ? color : background) as number[],
   }));
-  const absent = groups(0, null);
-  const markerP = groups(9, playerP);
-  const markerQ = groups(9, playerQ);
+  const absent = groups(24, 0, null);
+  const markerP = groups(24, 6, playerP);
+  const markerQ = groups(24, 6, playerQ);
+  const mobileBelow = groups(24, 5, playerP);
+  const desktopBelow = groups(28, 6, playerP);
+  const desktopAt = groups(28, 7, playerP);
 
+  expect(markerExpectationPasses([], null, [playerP, playerQ])).toBe(false);
+  expect(markerExpectationPasses([], playerP, [playerP, playerQ])).toBe(false);
   expect(markerExpectationPasses(absent, null, [playerP, playerQ])).toBe(true);
   expect(markerExpectationPasses(absent, playerP, [playerP, playerQ])).toBe(false);
+  expect(markerExpectationPasses(mobileBelow, playerP, [playerP, playerQ])).toBe(false);
+  expect(markerExpectationPasses(mobileBelow, null, [playerP, playerQ])).toBe(true);
   expect(markerExpectationPasses(markerP, playerP, [playerP, playerQ])).toBe(true);
+  expect(markerExpectationPasses(markerP, null, [playerP, playerQ])).toBe(false);
+  expect(markerExpectationPasses(desktopBelow, playerP, [playerP, playerQ])).toBe(false);
+  expect(markerExpectationPasses(desktopBelow, null, [playerP, playerQ])).toBe(true);
+  expect(markerExpectationPasses(desktopAt, playerP, [playerP, playerQ])).toBe(true);
+  expect(markerExpectationPasses(desktopAt, null, [playerP, playerQ])).toBe(false);
   expect(markerExpectationPasses(markerQ, playerQ, [playerP, playerQ])).toBe(true);
   expect(markerExpectationPasses(markerQ, playerP, [playerP, playerQ])).toBe(false);
   expect(markerExpectationPasses(markerQ, null, [playerP, playerQ])).toBe(false);
@@ -555,7 +569,7 @@ async function markerSamples(p: Actor, cell: number): Promise<{
   const safe = candidates.filter(point => tokenCenters.every(center => Math.hypot(point.x - center.x, point.y - center.y) >= 15));
   // Playwright injects this rule only for the screenshot and removes it right
   // after capture. Visibility preserves layout and leaves Pixi's canvas alone.
-  const png = await canvas.screenshot({ style: '.game-dialogs { visibility: hidden !important; }' });
+  const png = await canvas.screenshot({ style: OWNER_MARKER_OVERLAY_HIDE_STYLE });
   const encoded = png.toString('base64');
   const sample = await p.page.evaluate(async ({ png, points, box }) => {
     const image = new Image();
