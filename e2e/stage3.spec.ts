@@ -18,6 +18,40 @@ const TRANSPORT_MS = 1_000;
 const expectTimeout = playwrightConfig.expect!.timeout!;
 /** Tight polling for the many short waits of a bidding round. */
 const fast = { intervals: [20] };
+/** Derived from the 10-run gap: midpoint of min owned (0.75) and max negative (0). */
+const OWNER_MARKER_MATCH_FRACTION = 0.375;
+
+function markerFractionReached(samples: { pixels: number[] }[], colors: number[]): boolean {
+  if (samples.length === 0) return false;
+  const matches = samples.filter(({ pixels }) => pixels.some(pixel => colors.some(color => closeToColor(pixel, color)))).length;
+  return matches / samples.length >= OWNER_MARKER_MATCH_FRACTION;
+}
+
+function markerExpectationPasses(samples: { pixels: number[] }[], expectedColor: number | null, activeColors: number[]): boolean {
+  return expectedColor === null
+    ? !markerFractionReached(samples, activeColors)
+    : markerFractionReached(samples, [expectedColor]);
+}
+
+test('owner marker fraction distinguishes absent, owned and wrong-colour markers', () => {
+  const playerP = 0x34e3b0;
+  const playerQ = 0x3ba7ff;
+  const background = 0x24313d;
+  const groups = (count: number, color: number | null) => Array.from({ length: 24 }, (_, index) => ({
+    pixels: Array(9).fill(color !== null && index < count ? color : background) as number[],
+  }));
+  const absent = groups(0, null);
+  const markerP = groups(9, playerP);
+  const markerQ = groups(9, playerQ);
+
+  expect(markerExpectationPasses(absent, null, [playerP, playerQ])).toBe(true);
+  expect(markerExpectationPasses(absent, playerP, [playerP, playerQ])).toBe(false);
+  expect(markerExpectationPasses(markerP, playerP, [playerP, playerQ])).toBe(true);
+  expect(markerExpectationPasses(markerQ, playerQ, [playerP, playerQ])).toBe(true);
+  expect(markerExpectationPasses(markerQ, playerP, [playerP, playerQ])).toBe(false);
+  expect(markerExpectationPasses(markerQ, null, [playerP, playerQ])).toBe(false);
+  expect(markerExpectationPasses(markerP, null, [playerP, playerQ])).toBe(false);
+});
 
 test('stage 3: buy, auction won by another player, unsold auction with AFK pass, bid above balance', async ({ actors }, info) => {
   test.skip(process.env['E2E_DETERMINISTIC'] === '1', 'Uses the production stack');
@@ -447,23 +481,28 @@ async function expectOwner(players: Actor[], cell: number, owner: Actor | null, 
       const style = getComputedStyle(document.documentElement);
       return Array.from({ length: 6 }, (_, index) => Number.parseInt(style.getPropertyValue(`--player-${index + 1}`).trim().slice(1), 16));
     });
+    const activeColors = p.view!.players.map((_, index) => playerColors[index]!);
     const color = owner === null ? null : playerColors[p.view!.players.findIndex(x => x.id === owner.id)]!;
     let lastSample: Awaited<ReturnType<typeof markerSamples>> | undefined;
+    let lastMatchCount = 0;
     try {
       await expect.poll(async () => {
         lastSample = await markerSamples(p, cell);
-        const matches = lastSample.samples.filter(({ pixels }) => color === null
-          ? pixels.every(pixel => !playerColors.some(playerColor => closeToColor(pixel, playerColor)))
-          : pixels.some(pixel => closeToColor(pixel, color))).length;
-        return lastSample.samples.length > 0 && matches > lastSample.samples.length / 2;
+        const targets = color === null ? activeColors : [color];
+        lastMatchCount = lastSample.samples.filter(({ pixels }) => pixels.some(pixel => targets.some(target => closeToColor(pixel, target)))).length;
+        return markerExpectationPasses(lastSample.samples, color, activeColors);
       }).toBe(true);
     } catch (error) {
       if (lastSample !== undefined) {
         const path = info.outputPath(`marker-failure-${p.id}.png`);
         const diagnosticPath = info.outputPath(`marker-failure-${p.id}.json`);
         const diagnostic = {
-          cell, ownerId: owner?.id ?? null, expectedColor: color, sample: { ...lastSample, png: undefined },
-          positions: p.view?.positions, playerOrder: p.view?.players.map(({ id }) => id),
+          cell, ownerId: owner?.id ?? null, expectedColor: color, activeColors,
+          matchCount: lastMatchCount, groupCount: lastSample.samples.length,
+          matchingFraction: lastSample.samples.length === 0 ? 0 : lastMatchCount / lastSample.samples.length,
+          threshold: OWNER_MARKER_MATCH_FRACTION,
+          sample: { ...lastSample, png: undefined }, positions: p.view?.positions,
+          playerOrder: p.view?.players.map(({ id }) => id),
         };
         writeFileSync(path, lastSample.png);
         writeFileSync(diagnosticPath, JSON.stringify(diagnostic, null, 2));
@@ -514,7 +553,9 @@ async function markerSamples(p: Actor, cell: number): Promise<{
   const tokenCenters = p.view!.players.flatMap((player, index) =>
     p.view!.positions[player.id] === cell ? [tokenSlot(r, index)] : []);
   const safe = candidates.filter(point => tokenCenters.every(center => Math.hypot(point.x - center.x, point.y - center.y) >= 15));
-  const png = await canvas.screenshot();
+  // Playwright injects this rule only for the screenshot and removes it right
+  // after capture. Visibility preserves layout and leaves Pixi's canvas alone.
+  const png = await canvas.screenshot({ style: '.game-dialogs { visibility: hidden !important; }' });
   const encoded = png.toString('base64');
   const sample = await p.page.evaluate(async ({ png, points, box }) => {
     const image = new Image();
