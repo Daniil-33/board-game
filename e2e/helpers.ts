@@ -48,22 +48,66 @@ export async function assertJournalEntryBelowHeading(page: Page): Promise<void> 
   expect(newest!.x + newest!.width, 'newest journal entry is inside visible list right edge').toBeLessThanOrEqual(visible.right + rounding);
 }
 
-export async function assertBoardBannerGeometry(page: Page): Promise<void> {
+type BoardBannerSnapshot = { at: number; size: number; bounds: { x: number; y: number; width: number; height: number } };
+type BoardBannerCapture = { ready: boolean; snapshot: BoardBannerSnapshot | null; observer: MutationObserver };
+
+export async function withBoardBannerGeometry<T>(page: Page, act: () => Promise<T>): Promise<T> {
   const canvas = page.locator(sel('board-canvas'));
-  let measuredSnapshot: { size: number; bounds: { x: number; y: number; width: number; height: number } } | null = null;
-  await expect.poll(async () => {
-    measuredSnapshot = await canvas.evaluate(element => {
-      const canvas = element as HTMLCanvasElement;
-      const raw = canvas.dataset.bannerBounds;
-      const size = Number(canvas.dataset.boardSize);
-      if (!raw || !Number.isFinite(size)) return null;
-      try { return { size, bounds: JSON.parse(raw) as { x: number; y: number; width: number; height: number } }; }
-      catch { return null; }
+  await expect(canvas).toBeVisible();
+  await canvas.evaluate(element => {
+    const target = element as HTMLCanvasElement;
+    type Snapshot = BoardBannerSnapshot;
+    type Capture = BoardBannerCapture;
+    const host = window as Window & { __e2eBoardBannerCapture?: Capture };
+    host.__e2eBoardBannerCapture?.observer.disconnect();
+    delete host.__e2eBoardBannerCapture;
+    const capture = { ready: target.dataset.bannerBounds === undefined, snapshot: null, observer: null! } as Capture;
+    const observer = new MutationObserver(() => {
+      const raw = target.dataset.bannerBounds;
+      if (raw === undefined) {
+        capture.ready = true;
+        return;
+      }
+      if (!capture.ready || capture.snapshot !== null) return;
+      try {
+        const bounds = JSON.parse(raw) as Snapshot['bounds'];
+        const size = Number(target.dataset.boardSize);
+        if (!Number.isFinite(size)) return;
+        capture.snapshot = { at: performance.now(), size, bounds };
+        observer.disconnect();
+      } catch {
+        // A malformed intermediate value is ignored; the first valid visible geometry is retained.
+      }
     });
-    return measuredSnapshot;
-  }, { timeout: 10_000, intervals: [100] }).not.toBeNull();
+    capture.observer = observer;
+    host.__e2eBoardBannerCapture = capture;
+    observer.observe(target, { attributes: true, attributeFilter: ['data-banner-bounds'] });
+  });
+
+  try {
+    const result = await act();
+    let measuredSnapshot: BoardBannerSnapshot | null = null;
+    await expect.poll(async () => {
+      measuredSnapshot = await canvas.evaluate(element => {
+        const host = window as Window & { __e2eBoardBannerCapture?: BoardBannerCapture };
+        return host.__e2eBoardBannerCapture?.snapshot ?? null;
+      });
+      return measuredSnapshot;
+    }, { timeout: 10_000, intervals: [100] }).not.toBeNull();
+    await assertBoardBannerGeometry(page, measuredSnapshot!);
+    return result;
+  } finally {
+    await canvas.evaluate(() => {
+      const host = window as Window & { __e2eBoardBannerCapture?: BoardBannerCapture };
+      host.__e2eBoardBannerCapture?.observer.disconnect();
+      delete host.__e2eBoardBannerCapture;
+    });
+  }
+}
+
+async function assertBoardBannerGeometry(page: Page, measured: BoardBannerSnapshot): Promise<void> {
+  const canvas = page.locator(sel('board-canvas'));
   const canvasBox = await canvas.boundingBox();
-  const measured = measuredSnapshot!;
   expect(canvasBox).not.toBeNull();
   const scale = canvasBox!.width / measured.size;
   const banner = {

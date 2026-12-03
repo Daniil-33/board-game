@@ -3,7 +3,7 @@ import { AUCTION_RESPONSE_MS, CONTINUATION_MS } from '../packages/game-core/src/
 import playwrightConfig from '../playwright.config';
 import { execFileSync } from 'node:child_process';
 import { cellRect } from '../apps/client/src/widgets/board/layout';
-import { test, expect, sel, createRoom, join, start, setup, active, action, resign, waitGameReady, captureScreens, assertBoardBannerGeometry, assertJournalEntryBelowHeading } from './helpers';
+import { test, expect, sel, createRoom, join, start, setup, active, action, resign, waitGameReady, captureScreens, withBoardBannerGeometry, assertJournalEntryBelowHeading } from './helpers';
 
 test('three guests: setup, movement, reload, server restart and resignation to winner', async ({ actors }, info) => {
   test.skip(process.env['E2E_DETERMINISTIC'] === '1', 'Recovery uses production CSPRNG');
@@ -177,13 +177,12 @@ test('seed 129: setup tie, three doubles jail before movement and first final-ru
   const afterJail = await active(players);
   await roll(afterJail, [4, 2], ['DiceRolled', 'PlayerMoved', 'PurchaseOffered']);
   await endTurn(afterJail, players);
+  await prisoner.page.setViewportSize({ width: 1440, height: 900 });
   const jailPosition = prisoner.view!.positions[prisoner.id];
-  const attempt = await roll(prisoner, [4, 5], ['DiceRolled', 'JailAttemptFailed']);
+  const attempt = await withBoardBannerGeometry(prisoner.page, () => roll(prisoner, [4, 5], ['DiceRolled', 'JailAttemptFailed']));
   expect(prisoner.view!.jail[prisoner.id]).toEqual({ attemptsUsed: 1 });
   expect(attempt.map(e => e.type)).toEqual(['DiceRolled', 'JailAttemptFailed']);
   expect(prisoner.view!.positions[prisoner.id]).toBe(jailPosition);
-  await prisoner.page.setViewportSize({ width: 1440, height: 900 });
-  await assertBoardBannerGeometry(prisoner.page);
   await captureScreens(prisoner.page, 'jail-attempt-status');
   await expect(prisoner.page.locator(sel('jail'))).toHaveText('В тюрьме · 1/3');
   await expect(prisoner.page.locator(sel('jail-attempt-status'))).toHaveText('В тюрьме · попытка 2 из 3');
