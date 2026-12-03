@@ -3,7 +3,7 @@
 ```yaml
 id: TASK-s3-owner-marker-flake
 revision: 1
-effort: EFF-stage-6-special-cells # CTO ruling 20261203T092001Z: a separate test-only task, after TASK-s6-e2e and before the stage-6 acceptance
+effort: EFF-stage-6-special-cells # CTO rulings 20261203T092001Z (item 1) and 20261203T145805Z (item 2): a test-only task after TASK-s6-e2e, before the stage-6 acceptance
 project: economic-board-game
 source_commit: dfb1f55c21a0a69dfedd1551d80065fa9de4e3d3 # main after PR #122 (TASK-s6-e2e)
 owner: team-lead
@@ -12,6 +12,10 @@ status: ready
 
 ## Outcome
 
+Two test-robustness items, one Engineer, one PR, test-only.
+
+### Item 1: stage 3 owner marker
+
 The stage 3 owner-marker check `expectOwner` (`e2e/stage3.spec.ts:441-475`, the canvas poll at :453-459) is robust. A correctly drawn owner marker always passes, and a missing or wrong-colour marker always fails. Sampling and the predicate are redesigned from MEASURED sample distributions, not tuned until green.
 
 Background (TASK-s6-mobile-charge-fix investigation, `/srv/agents/evidence/TASK-s6-mobile-charge-fix/root-cause.md` § "Stage 3 marker poll"):
@@ -19,7 +23,25 @@ Background (TASK-s6-mobile-charge-fix investigation, `/srv/agents/evidence/TASK-
 - The marker is visible in the captured board image, and the retry passed.
 - The predicate sits at its boundary: a pixel-sampling design problem, not a rendering defect.
 
-## Acceptance criteria
+### Item 2: seed-129 jail banner (CTO 20261203T145805Z)
+
+`e2e/compose.spec.ts:138 › seed 129: setup tie, three doubles jail before movement and first final-rule jail attempt` failed in CI run `47131819518` (job `144343279512`, docs-only PR #126 on main `dfb1f55`).
+- `assertBoardBannerGeometry` (`e2e/helpers.ts:54`, called at `compose.spec.ts:186`) timed out polling the canvas `data-banner-bounds`.
+- The error context shows "В тюрьме · попытка 2 из 3", while the test asserts the FIRST final-rule jail attempt.
+- Evidence: `/srv/agents/evidence/EFF-stage-6-special-cells/flake-compose129-pr126/`.
+- TL hypothesis: the server turn deadline fired during an idle gap and advanced the jail attempt, so the banner was gone.
+
+Item 2 acceptance:
+- **(a) Confirm the mechanism first** from the trace and server/scenario logs, showing the deadline event with timestamps relative to the test's actions. Until then it's a hypothesis. Report it to the TL before changing the test.
+- **(b) Deterministic fix:** the banner assertion is deterministic relative to the game state.
+  - Drive the sequence without idle gaps, or control the deadline through the existing test-only seeded configuration.
+  - NEVER lengthen waits or timeouts as the fix; NO production behaviour change.
+- **(c) Audit** every other seeded compose spec for the same assert-after-idle pattern and LIST them in the PR body. Fix the ones that share the risk.
+- **(d) Prove it:**
+  - the `compose-browser-seeded` job set 10x green locally (fresh stacks);
+  - a demonstration that the OLD test fails when the deadline is forced early, and the new one passes under the same forcing.
+
+## Acceptance criteria (item 1)
 
 1. **Measure first.** Collect `markerSamples` distributions for owned and unowned cells:
    - across all stage 3 owner checks, in at least 10 local runs at 1440x900 (and 390x844 where the spec checks mobile);
@@ -39,6 +61,7 @@ Background (TASK-s6-mobile-charge-fix investigation, `/srv/agents/evidence/TASK-
 ## Scope and non-goals
 
 In scope:
+- `e2e/compose.spec.ts` and other seeded specs found in the item-2 audit (test code only);
 - `e2e/stage3.spec.ts` (`expectOwner`, `markerSamples` and helpers);
 - shared e2e helpers if the sampler moves there;
 - evidence.
@@ -58,7 +81,7 @@ Not in scope:
 
 ## Required workflow
 
-1. Explore and measure (AC1). Report the distributions and the proposed design to the TL BEFORE changing the predicate; transition `exploring -> proposed` yourself.
+1. Explore and measure (item 1 AC1; item 2 (a)). Report the distributions, the confirmed item-2 mechanism and the proposed designs to the TL BEFORE changing either test; transition `exploring -> proposed` yourself.
 2. Apply on the TL's go.
 3. Verify (AC3-AC6).
 4. PR.
