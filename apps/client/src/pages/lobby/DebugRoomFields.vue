@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watchEffect } from 'vue';
 import type { DebugRoomSettings } from '@game/protocol';
-import { t } from '../../shared/i18n/index';
+import ru from './debug-room-locales/ru.json';
+import en from './debug-room-locales/en.json';
+import { i18n, t } from '../../shared/i18n/index';
+
+i18n.global.mergeLocaleMessage('ru', ru);
+i18n.global.mergeLocaleMessage('en', en);
 
 const settings = defineModel<DebugRoomSettings | null>('settings', { required: true });
 const capital = ref('');
@@ -26,7 +31,7 @@ watchEffect(() => {
 <template>
   <fieldset class="debug-fields" data-testid="debug-create-fields">
     <legend>{{ t('debug_panel.toggle') }}</legend>
-    <label for="debug-capital">{{ t('lobby.debug_capital') }}</label>
+    <label for="debug-capital">{{ t('debug_fields.capital') }}</label>
     <input
       id="debug-capital"
       v-model="capital"
@@ -37,19 +42,19 @@ watchEffect(() => {
       step="10"
       data-testid="debug-capital"
     />
-    <p class="muted">{{ t('lobby.debug_capital_hint') }}</p>
+    <p class="muted">{{ t('debug_fields.capital_hint') }}</p>
     <p
       v-if="invalidCapital"
       role="alert"
       class="error"
       data-testid="debug-capital-error"
-    >{{ t('lobby.debug_capital_invalid') }}</p>
-    <label for="debug-duration">{{ t('lobby.debug_duration') }}</label>
+    >{{ t('debug_fields.capital_invalid') }}</p>
+    <label for="debug-duration">{{ t('debug_fields.duration') }}</label>
     <select id="debug-duration" v-model.number="duration" data-testid="debug-duration">
-      <option :value="45 * 1000">{{ t('debug_panel.duration_45s') }}</option>
-      <option :value="2 * 60 * 1000">{{ t('debug_panel.duration_2m') }}</option>
-      <option :value="5 * 60 * 1000">{{ t('debug_panel.duration_5m') }}</option>
-      <option :value="10 * 60 * 1000">{{ t('debug_panel.duration_10m') }}</option>
+      <option :value="45 * 1000">{{ t('debug_fields.duration_45s') }}</option>
+      <option :value="2 * 60 * 1000">{{ t('debug_fields.duration_2m') }}</option>
+      <option :value="5 * 60 * 1000">{{ t('debug_fields.duration_5m') }}</option>
+      <option :value="10 * 60 * 1000">{{ t('debug_fields.duration_10m') }}</option>
     </select>
   </fieldset>
 </template>

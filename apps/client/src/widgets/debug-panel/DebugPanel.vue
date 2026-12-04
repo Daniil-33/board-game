@@ -12,6 +12,9 @@ import MoneyControls from './MoneyControls.vue';
 import MoveControls from './MoveControls.vue';
 import PauseControls from './PauseControls.vue';
 import PendingOverrides from './PendingOverrides.vue';
+import { registerDebugPanelLocales } from './locales';
+
+registerDebugPanelLocales();
 
 const props = defineProps<{
   view: StateView;

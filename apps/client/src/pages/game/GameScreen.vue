@@ -11,8 +11,9 @@ import { ReconnectBanner } from '../../widgets/reconnect-banner/index';
 import { Button, ResponsiveDialog } from '../../shared/ui/index';
 
 import { t } from '../../shared/i18n/index';
+import { registerDebugEventLocales } from '../../entities/event/index';
 import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { boardDisplayKey } from '../../widgets/board/index';
+import { boardDisplayKey, cellDisplay } from '../../widgets/board/index';
 import { BOARD_MOUNT_KEY, useClient } from '../../features/client-session/index';
 import { PlayerPanel } from '../../widgets/players-panel/index';
 import { AssetCard } from '../../widgets/asset-card/index';
@@ -23,6 +24,7 @@ import { RentPanel } from '../../widgets/rent-panel/index';
 import { CasinoPanel, ChargePanel, EventReveal, JailChoice } from '../../widgets/special-cells/index';
 import { registerSpecialCellLocales } from '../../widgets/special-cells/index';
 registerSpecialCellLocales();
+registerDebugEventLocales();
 import type { GameEvent } from '@game/game-core';
 import { DebtNotices } from '../../widgets/debt-notices/index';
 import { EliminationNotice } from '../../widgets/elimination/index';
@@ -116,6 +118,10 @@ watch([journalVisible, () => client.journal.state.liveChat], ([visible, count]) 
 function updateViewport(event: MediaQueryListEvent): void { desktop.value = event.matches; measureColumns(); }
 function assetOf(id: string): string {
   return client.game.view?.board?.cells.find(cell => cell.asset?.assetId === id)?.asset?.name ?? id;
+}
+function cellOf(index: number): string {
+  const cell = client.game.view?.board?.cells.find(item => item.index === index);
+  return cell ? cellDisplay(cell).name : String(index);
 }
 const pendingTypes = computed(() => client.game.pending.map(command => command.type));
 const context = computed(() => ({
@@ -222,7 +228,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="journal-column" id="game-panel-journal" :role="desktop ? undefined : 'tabpanel'" :aria-label="t('game_layout.journal')">
               <EventFeed :items="client.journal.state.items" :generation="client.journal.state.generation"
-                :visible="journalVisible" :name-of="client.nameOf" :asset-of="assetOf">
+                :visible="journalVisible" :name-of="client.nameOf" :asset-of="assetOf" :cell-of="cellOf">
                 <ChatComposer :chat="client.chat" :transport="client.connection" :connected="client.game.connected" />
               </EventFeed>
             </div>

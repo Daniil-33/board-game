@@ -10,6 +10,7 @@ const props = defineProps<{
   visible: boolean;
   nameOf: (id: string) => string;
   assetOf: (id: string) => string;
+  cellOf?: (index: number) => string;
 }>();
 const list = ref<HTMLElement | null>(null);
 const atBottom = ref(true);
@@ -20,7 +21,7 @@ const rows = computed(() => props.items.flatMap<{ key: string; at: number; icon:
   if (item.kind === 'chat') {
     return [{ key: item.key, at: item.at, icon: '◌', author: props.nameOf(item.message.authorId), text: item.message.text, kind: 'chat' }];
   }
-  const content = describeEvent(item.event, props.nameOf, props.assetOf);
+  const content = describeEvent(item.event, props.nameOf, props.assetOf, props.cellOf);
   return content ? [{ ...content, key: item.key, at: item.at, author: 'author' in content ? content.author : null, kind: 'event' }] : [];
 }));
 

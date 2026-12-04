@@ -1,6 +1,17 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { StateView } from '@game/game-core';
+import { t } from '../../shared/i18n/index';
+
+function chanceLabel(card: string): string {
+  switch (card) {
+    case 'gain-5': return t('chance.gain-5');
+    case 'loss-5': return t('chance.loss-5');
+    case 'gain-10': return t('chance.gain-10');
+    case 'loss-10': return t('chance.loss-10');
+    default: return '';
+  }
+}
 
 const props = defineProps<{
   view: StateView;
@@ -8,12 +19,18 @@ const props = defineProps<{
 }>();
 const overrides = computed(() => [
   props.view.debug?.diceOverride
-    ? `Кубики: ${props.view.debug.diceOverride.join(' + ')}`
+    ? t('debug_panel.pending_dice', { value: props.view.debug.diceOverride.join(' + ') })
     : '',
   props.view.debug?.casinoOverride
-    ? `Казино: ${props.view.debug.casinoOverride === 'win' ? 'выигрыш' : 'проигрыш'}`
+    ? t('debug_panel.pending_casino', {
+      result: props.view.debug.casinoOverride === 'win'
+        ? t('debug_panel.win')
+        : t('debug_panel.loss'),
+    })
     : '',
-  props.view.debug?.chanceOverride ? `Шанс: ${props.view.debug.chanceOverride}` : '',
+  props.view.debug?.chanceOverride
+    ? t('debug_panel.pending_chance', { card: chanceLabel(props.view.debug.chanceOverride) })
+    : '',
 ].filter(Boolean));
 const reasons = computed(() => props.messages
   .filter(message => message.commandType?.startsWith('Debug')));

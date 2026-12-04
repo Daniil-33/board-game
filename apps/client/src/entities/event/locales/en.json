@@ -1,0 +1,24 @@
+{
+  "debug_journal": {
+    "actor_prefix": "{actor} (debug): {action}",
+    "action_fallback": "changed debug settings",
+    "set_dice": "set dice {d1} and {d2} for the next roll",
+    "set_casino": "set the casino result to {result}",
+    "set_chance": "set the chance card {card} for the next draw",
+    "pause": "paused the turn",
+    "resume": "resumed the turn",
+    "move": "moved their token to {cell}",
+    "give_money": "gave {player} {amount}",
+    "take_money": "took {amount} from {player}",
+    "give_asset": "gave {player} the asset {asset}",
+    "set_houses": "set {houses} on {asset}",
+    "override_dice": "Debug: set dice {value} were used",
+    "override_casino": "Debug: set casino result: {result}",
+    "override_chance": "Debug: set chance card: {card}",
+    "casino_win": "win",
+    "casino_loss": "loss",
+    "pause_ended": "Debug: pause ended ({reason})",
+    "purchase_reason": "purchase",
+    "auction_reason": "auction"
+  }
+}
