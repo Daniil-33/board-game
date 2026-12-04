@@ -2,10 +2,13 @@ import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import VueI18nPlugin from '@intlify/unplugin-vue-i18n/vite';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** Where the dev server forwards `/api`, `/ws` and `/mock` (the mock server by default). */
 const backend = process.env.GAME_BACKEND ?? 'http://127.0.0.1:8787';
+let buildOutDir = resolve('dist');
 
 export default defineConfig({
   plugins: [
@@ -34,6 +37,26 @@ export default defineConfig({
         }
       },
     },
+    {
+      name: 'add-game-screen-manifest-source',
+      apply: 'build',
+      configResolved(config) {
+        buildOutDir = config.build.outDir;
+      },
+      closeBundle() {
+        // Rollup drops the facade path for this lazy barrel, so restore its stable source for bundle checks.
+        const manifestPath = resolve(buildOutDir, '.vite/manifest.json');
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, {
+          src?: string;
+          name?: string;
+          dynamicImports?: string[];
+        }>;
+        const gameEntry = manifest['index.html']?.dynamicImports?.find(key => manifest[key]?.name === 'index');
+        if (gameEntry === undefined) throw new Error('Missing lazy game screen entry in Vite manifest');
+        manifest[gameEntry]!.src = 'src/pages/game/index.ts';
+        writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+      },
+    },
   ],
   define: { __VUE_I18N_FULL_INSTALL__: false, __VUE_I18N_LEGACY_API__: false },
   build: {
@@ -44,7 +67,6 @@ export default defineConfig({
     rollupOptions: {
       input: {
         app: fileURLToPath(new URL('./index.html', import.meta.url)),
-        gameScreen: fileURLToPath(new URL('./src/pages/game/index.ts', import.meta.url)),
       },
       preserveEntrySignatures: 'exports-only',
       plugins: [{

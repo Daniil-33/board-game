@@ -10,7 +10,7 @@ import { LobbyScreen } from '../pages/lobby/index';
 import { LoginScreen } from '../pages/login/index';
 import { RoomScreen } from '../pages/room/index';
 
-const AsyncGameScreen = createGameScreenAsyncComponent(() => import('../pages/game/index').then(({ default: screen }) => screen));
+const AsyncGameScreen = createGameScreenAsyncComponent(() => import('../pages/game/index').then(({ GameScreen }) => GameScreen));
 const AsyncGameOverScreen = createGameScreenAsyncComponent(() => import('../pages/game-over/index').then(({ GameOverScreen }) => GameOverScreen));
 const GameScreen = inject(GAME_SCREEN_OVERRIDE_KEY, AsyncGameScreen);
 const GameOverScreen = inject(GAME_OVER_SCREEN_OVERRIDE_KEY, AsyncGameOverScreen);
