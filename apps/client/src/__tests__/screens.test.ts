@@ -114,6 +114,17 @@ describe('LobbyScreen', () => {
     expect(wrapper.text()).not.toMatch(/leave/i);
   });
 
+  it('shows a debug room marker when discovery is enabled', async () => {
+    const debugRoom = { ...BOB_ROOM, debug: true };
+    const h = harness({ stored: storedSession(), route: call => call.path === '/api/health'
+      ? { body: { debugRoomsEnabled: true } }
+      : { body: { rooms: [debugRoom] } } });
+    h.client.start();
+    const wrapper = mount(LobbyScreen, pageOptions(h));
+    await flushPromises();
+    expect(wrapper.find('[data-testid="debug-badge"]').exists()).toBe(true);
+  });
+
   it('keeps locked room options distinguishable when the creator nickname is the same', async () => {
     const rooms = [
       { ...room([['a', 'Alice'], ['b', 'Bob']], 'a', 'r1'), locked: true },
@@ -241,6 +252,16 @@ describe('RoomScreen', () => {
     const wrapper = mount(RoomScreen, pageOptions(h));
     expect(wrapper.find('[data-testid="debug-badge"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="debug-panel"]').exists()).toBe(false);
+  });
+
+  it('shows the waiting room marker when discovery is enabled', async () => {
+    const storedDebug = { ...ALICE_ROOM, debug: true };
+    const h = inRoom(storedDebug, call => call.path === '/api/health'
+      ? { body: { debugRoomsEnabled: true } }
+      : { body: { room: storedDebug } });
+    await flushPromises();
+    const wrapper = mount(RoomScreen, pageOptions(h));
+    expect(wrapper.find('[data-testid="debug-badge"]').exists()).toBe(true);
   });
 
   it.each(['cancel', 'Escape'])('does not send a leave request when the creator dismisses with %s', async (dismissal) => {
@@ -411,13 +432,56 @@ describe('App screen selection', () => {
     h.sockets.last().open();
     const state = {
       ...playingView(['a', 'b'], { owner: 'a' }),
-      debug: { diceOverride: null, casinoOverride: null, chanceOverride: null, pausedRemainingMs: null },
+      debug: {
+        startingCapital: null,
+        turnDurationMs: 120000 as const,
+        diceOverride: null,
+        casinoOverride: null,
+        chanceOverride: null,
+        pausedRemainingMs: null,
+      },
     };
     h.sockets.last().receive(welcome(state));
     await flushPromises();
     expect(wrapper.find('[data-testid="debug-panel"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="debug-badge"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="game-tab-debug"]').exists()).toBe(false);
+  });
+
+  it('loads the debug panel below the game screen when discovery is enabled', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(query => ({
+      matches: false,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+    }) as unknown as MediaQueryList);
+    const storedDebug = { ...TWO, debug: true };
+    const h = harness({ stored: storedSession(storedDebug), route: call => call.path === '/api/health'
+      ? { body: { debugRoomsEnabled: true } }
+      : { body: { room: storedDebug } } });
+    h.client.start();
+    const wrapper = mount(App, provide(h));
+    h.sockets.last().open();
+    const state = {
+      ...playingView(['a', 'b'], { owner: 'a' }),
+      debug: {
+        startingCapital: null,
+        turnDurationMs: 120000 as const,
+        diceOverride: null,
+        casinoOverride: null,
+        chanceOverride: null,
+        pausedRemainingMs: null,
+      },
+    };
+    h.sockets.last().receive(welcome(state));
+    await flushPromises();
+    await wrapper.get('[data-testid="game-tab-debug"]').trigger('mousedown', {
+      button: 0,
+      ctrlKey: false,
+    });
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="debug-panel"]').exists()).toBe(true));
+    expect(wrapper.find('[data-testid="debug-sheet-host"]').exists()).toBe(true);
+    expect(wrapper.find('[data-testid="debug-badge"]').exists()).toBe(true);
   });
 
   it('pressing Roll sends one command and disables the button until the Ack', async () => {

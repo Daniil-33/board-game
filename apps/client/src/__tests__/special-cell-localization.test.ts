@@ -33,4 +33,19 @@ describe('stage 6 journal localization', () => {
     expect(text('ChargePaid', { payerId: 'a', amount: 100, auto: false })).toContain(locale === 'ru' ? 'платит банку' : 'pays the bank');
     expect(text('ChargePaid', { payerId: 'a', amount: 100, auto: true })).toContain(locale === 'ru' ? 'автоматически' : 'automatically');
   });
+
+  it('formats debug actions, used overrides, and pause completion with the actor', () => {
+    const action = describeEvent(
+      { type: 'DebugActionApplied', payload: { actorId: 'a', action: 'DebugSetDice' } } as GameEvent,
+      nameOf,
+      assetOf,
+    );
+    const override = text('DebugOverrideUsed', { kind: 'dice', value: '3 + 4' });
+    const pause = text('DebugPauseEnded', { reason: 'purchase' });
+    expect(action?.text).toContain('Алиса');
+    expect(action?.author).toBe('Алиса');
+    expect(action?.debug).toBe(true);
+    expect(override).toContain('использовано переопределение');
+    expect(pause).toContain('пауза завершена');
+  });
 });

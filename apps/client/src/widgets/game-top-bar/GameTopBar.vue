@@ -10,7 +10,7 @@ defineProps<{ playerCount: number; connected: boolean; debug?: boolean }>();
   <header class="game-top-bar" data-testid="game-top-bar">
     <strong class="product-name">{{ t('game_top_bar.product_name') }}</strong>
     <span class="player-count" data-testid="game-player-count">{{ t('game_top_bar.players', { count: playerCount }, playerCount) }}</span>
-    <Badge v-if="debug" data-testid="debug-badge">Отладка</Badge>
+    <Badge v-if="debug" data-testid="debug-badge">{{ t('debug_panel.badge') }}</Badge>
     <span class="connection" role="status" :data-connected="connected" data-testid="game-connection">
       <span class="connection-dot" aria-hidden="true"></span>
       {{ connected ? t('game_top_bar.online') : t('game_top_bar.reconnecting') }}

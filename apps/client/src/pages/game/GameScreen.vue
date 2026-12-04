@@ -33,7 +33,8 @@ import { boardPhaseCaption } from '../../widgets/board/index';
 const TICK_MS = 250;
 
 const client = useClient();
-const AsyncDebugPanel = defineAsyncComponent(() => import('../../widgets/debug-panel/DebugPanel.vue'));
+const AsyncDebugPanel = defineAsyncComponent(() =>
+  import('../../widgets/debug-panel/index').then(module => module.DebugPanel));
 const debugRoom = computed(() => client.lobby.debugRoomsEnabled && client.game.view?.debug != null);
 const injectedBoardMount = inject(BOARD_MOUNT_KEY, undefined);
 

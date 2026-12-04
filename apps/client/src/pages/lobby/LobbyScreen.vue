@@ -101,7 +101,7 @@ onBeforeUnmount(() => clearInterval(timer));
           <input id="create-code" v-model="createCode" data-testid="create-code" autocomplete="off" />
           <label v-if="client.lobby.debugRoomsEnabled" class="debug-toggle">
             <input v-model="debugOn" type="checkbox" data-testid="debug-create-toggle" @change="() => { if (!debugOn) debugSettings = null; }" />
-            <span>Отладка</span>
+            <span>{{ t('debug_panel.toggle') }}</span>
           </label>
           <DebugRoomFields v-if="client.lobby.debugRoomsEnabled && debugOn" v-model:settings="debugSettings" />
           <p v-if="dialogError" role="alert" class="error">{{ dialogError }}</p>
@@ -148,7 +148,9 @@ onBeforeUnmount(() => clearInterval(timer));
           <div class="room-status">
             <Badge class="ds-number">{{ t('lobby.occupancy', { count: room.members.length, capacity: MAX_PLAYERS }) }}</Badge>
             <Badge data-testid="room-status">{{ roomStatus(room) }}</Badge>
-            <Badge v-if="client.lobby.debugRoomsEnabled && room.debug" data-testid="debug-badge">Отладка</Badge>
+            <Badge v-if="client.lobby.debugRoomsEnabled && room.debug" data-testid="debug-badge">
+              {{ t('debug_panel.badge') }}
+            </Badge>
             <Badge v-if="room.locked">{{ t('lobby.code_required') }}</Badge>
           </div>
           <Button v-if="canEnterCode(room)" data-testid="join" :disabled="client.lobby.busy" @click="openJoin($event.currentTarget, room.roomId)">{{ t('lobby.join_with_code') }}</Button>

@@ -2,6 +2,7 @@
 import type { StateView } from '@game/game-core';
 import type { ClientIntentRequest } from '../../shared/api/index';
 import type { DebugCommandType } from '@game/protocol';
+import { t } from '../../shared/i18n/index';
 
 const props = defineProps<{
   view: StateView;
@@ -13,7 +14,7 @@ const paused = () => props.view.debug?.pausedRemainingMs != null;
 
 <template>
   <fieldset>
-    <legend>Ход</legend>
+    <legend>{{ t('debug_panel.turn') }}</legend>
     <button
       data-testid="debug-pause"
       :disabled="disabledReason(paused() ? 'DebugResume' : 'DebugPause') !== ''"
@@ -21,10 +22,10 @@ const paused = () => props.view.debug?.pausedRemainingMs != null;
         type: paused() ? 'DebugResume' : 'DebugPause',
         payload: null,
       })"
-    >{{ paused() ? 'Продолжить' : 'Пауза' }}</button>
+    >{{ paused() ? t('debug_panel.resume') : t('debug_panel.pause') }}</button>
     <p
       v-if="view.debug?.pausedRemainingMs != null"
       data-testid="debug-paused-time"
-    >Пауза: {{ Math.ceil(view.debug.pausedRemainingMs / 1000) }} с осталось</p>
+    >{{ t('debug_panel.paused_time', { seconds: Math.ceil(view.debug.pausedRemainingMs / 1000) }) }}</p>
   </fieldset>
 </template>

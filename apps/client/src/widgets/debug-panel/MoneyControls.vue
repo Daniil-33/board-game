@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { PlayerId, StateView } from '@game/game-core';
 import type { ClientIntentRequest } from '../../shared/api/index';
 import type { DebugCommandType } from '@game/protocol';
+import { t } from '../../shared/i18n/index';
 
 const props = defineProps<{
   view: StateView;
@@ -19,7 +20,7 @@ function adjust(playerId: PlayerId, delta: number): void {
 
 <template>
   <fieldset>
-    <legend>Деньги</legend>
+    <legend>{{ t('debug_panel.money') }}</legend>
     <div v-for="player in players()" :key="player.id" class="debug-player">
       <span>{{ nameOf(player.id) }}</span>
       <input
@@ -32,12 +33,12 @@ function adjust(playerId: PlayerId, delta: number): void {
         :data-testid="`debug-money-give-${player.id}`"
         :disabled="disabledReason('DebugAdjustMoney') !== ''"
         @click="adjust(player.id, amount)"
-      >Дать</button>
+      >{{ t('debug_panel.give') }}</button>
       <button
         :data-testid="`debug-money-take-${player.id}`"
         :disabled="disabledReason('DebugAdjustMoney') !== ''"
         @click="adjust(player.id, -amount)"
-      >Забрать</button>
+      >{{ t('debug_panel.take') }}</button>
     </div>
   </fieldset>
 </template>

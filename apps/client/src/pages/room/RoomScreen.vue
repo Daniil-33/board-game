@@ -49,7 +49,9 @@ const startReason = computed(() => {
     <header class="room-heading">
       <p class="muted">{{ t('room.heading', { players: members.length, capacity: MAX_PLAYERS, count: MAX_PLAYERS }, MAX_PLAYERS) }}</p>
       <h2 class="shell-heading" data-testid="room-title">{{ roomTitle }}</h2>
-      <Badge v-if="client.lobby.debugRoomsEnabled && room.debug" data-testid="debug-badge">Отладка</Badge>
+      <Badge v-if="client.lobby.debugRoomsEnabled && room.debug" data-testid="debug-badge">
+        {{ t('debug_panel.badge') }}
+      </Badge>
     </header>
     <p v-if="client.game.fatal" class="error" data-testid="fatal">{{ client.game.fatal }}</p>
     <p v-else-if="!client.game.connected" class="muted" data-testid="connecting">{{ t('room.connecting') }}</p>

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import type { AssetId, PlayerId, StateView } from '@game/game-core';
 import type { ClientIntentRequest } from '../../shared/api/index';
 import type { DebugCommandType } from '@game/protocol';
+import { t } from '../../shared/i18n/index';
 
 const props = defineProps<{
   view: StateView;
@@ -21,9 +22,9 @@ const players = computed(() => props.view.players
 
 <template>
   <fieldset>
-    <legend>Активы и дома</legend>
+    <legend>{{ t('debug_panel.assets_houses') }}</legend>
     <label>
-      Актив
+      {{ t('debug_panel.asset') }}
       <select v-model="assetId" data-testid="debug-asset">
         <option v-for="asset in assets" :key="asset.assetId" :value="asset.assetId">
           {{ asset.name }}
@@ -31,7 +32,7 @@ const players = computed(() => props.view.players
       </select>
     </label>
     <label>
-      Игрок
+      {{ t('debug_panel.player') }}
       <select v-model="targetPlayer" data-testid="debug-asset-player">
         <option v-for="player in players" :key="player.id" :value="player.id">
           {{ nameOf(player.id) }}
@@ -45,9 +46,9 @@ const players = computed(() => props.view.players
         type: 'DebugGiveAsset',
         payload: { assetId: assetId as AssetId, playerId: targetPlayer as PlayerId },
       })"
-    >Передать</button>
+    >{{ t('debug_panel.transfer') }}</button>
     <label>
-      Дома
+      {{ t('debug_panel.houses') }}
       <select v-model.number="houseCount" data-testid="debug-house-count">
         <option v-for="count in [0, 1, 2, 3, 4]" :key="count" :value="count">
           {{ count }}
@@ -61,6 +62,6 @@ const players = computed(() => props.view.players
         type: 'DebugSetHouses',
         payload: { assetId: assetId as AssetId, count: houseCount },
       })"
-    >Установить дома</button>
+    >{{ t('debug_panel.set_houses') }}</button>
   </fieldset>
 </template>

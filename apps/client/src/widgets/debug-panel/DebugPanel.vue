@@ -3,6 +3,7 @@ import { ref } from 'vue';
 import type { StateView } from '@game/game-core';
 import type { ClientIntentRequest } from '../../shared/api/index';
 import type { DebugCommandType } from '@game/protocol';
+import { t } from '../../shared/i18n/index';
 import { debugDisabledReason } from './availability';
 import AssetControls from './AssetControls.vue';
 import CasinoChanceControls from './CasinoChanceControls.vue';
@@ -31,15 +32,19 @@ function send(request: ClientIntentRequest): void {
 </script>
 
 <template>
-  <section class="debug-panel game-surface" data-testid="debug-panel" aria-label="Отладка">
+  <section
+    class="debug-panel game-surface"
+    data-testid="debug-panel"
+    :aria-label="t('debug_panel.title')"
+  >
     <header>
-      <h2>Отладка</h2>
+      <h2>{{ t('debug_panel.title') }}</h2>
       <button
         type="button"
         data-testid="debug-collapse"
         :aria-expanded="open"
         @click="open = !open"
-      >{{ open ? 'Свернуть' : 'Развернуть' }}</button>
+      >{{ open ? t('debug_panel.collapse') : t('debug_panel.expand') }}</button>
     </header>
     <div v-if="open" class="debug-content">
       <PendingOverrides :view="view" :messages="messages" />

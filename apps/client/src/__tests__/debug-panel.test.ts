@@ -33,4 +33,77 @@ describe('debug panel command payload', () => {
     expect(await move(view('energy', 'a'))).toEqual({ type: 'DebugMoveToken', payload: { cell: 12 } });
     expect(await move(view('energy', 'b'))).toEqual({ type: 'DebugMoveToken', payload: { cell: 12, diceSum: 8 } });
   });
+
+  it('exposes controls for every debug action', async () => {
+    const wrapper = mount(DebugPanel, {
+      props: {
+        view: view('chance'),
+        me: 'a',
+        connected: true,
+        pending: [],
+        messages: [],
+        nameOf: (id: string) => id,
+      },
+    });
+    await wrapper.get('[data-testid="debug-set-dice"]').trigger('click');
+    await wrapper.get('[data-testid="debug-casino-set"]').trigger('click');
+    await wrapper.get('[data-testid="debug-chance-set"]').trigger('click');
+    await wrapper.get('[data-testid="debug-pause"]').trigger('click');
+    await wrapper.get('[data-testid="debug-move-token-0"]').trigger('click');
+    await wrapper.get('[data-testid="debug-money-give-a"]').trigger('click');
+    await wrapper.get('[data-testid="debug-money-take-a"]').trigger('click');
+    await wrapper.get('[data-testid="debug-asset"]').setValue('energy-asset');
+    await wrapper.get('[data-testid="debug-asset-player"]').setValue('b');
+    await wrapper.get('[data-testid="debug-give-asset-energy-asset"]').trigger('click');
+    await wrapper.get('[data-testid="debug-set-houses-energy-asset"]').trigger('click');
+    await wrapper.setProps({ view: { ...view('chance'), debug: {
+      startingCapital: null,
+      turnDurationMs: 120000,
+      diceOverride: null,
+      casinoOverride: null,
+      chanceOverride: null,
+      pausedRemainingMs: 1000,
+    } } as StateView });
+    await wrapper.get('[data-testid="debug-pause"]').trigger('click');
+    const types = wrapper.emitted('command')?.map(([command]) => (command as { type: string }).type);
+    expect(new Set(types)).toEqual(new Set([
+      'DebugSetDice',
+      'DebugSetCasino',
+      'DebugSetChance',
+      'DebugPause',
+      'DebugResume',
+      'DebugMoveToken',
+      'DebugAdjustMoney',
+      'DebugGiveAsset',
+      'DebugSetHouses',
+    ]));
+    wrapper.unmount();
+  });
+
+  it('shows public pending overrides and inline server rejection reasons', () => {
+    const state = {
+      ...view('chance'),
+      debug: {
+        startingCapital: null,
+        turnDurationMs: 120000,
+        diceOverride: [2, 5] as const,
+        casinoOverride: null,
+        chanceOverride: null,
+        pausedRemainingMs: null,
+      },
+    } as StateView;
+    const wrapper = mount(DebugPanel, {
+      props: {
+        view: state,
+        me: 'a',
+        connected: true,
+        pending: [],
+        messages: [{ commandType: 'DebugSetDice', code: 'INVALID_DEBUG_VALUE', message: 'Invalid dice' }],
+        nameOf: (id: string) => id,
+      },
+    });
+    expect(wrapper.get('[data-testid="debug-pending-overrides"]').text()).toContain('2 + 5');
+    expect(wrapper.get('[data-testid="debug-rejection-reasons"]').text()).toContain('Invalid dice');
+    wrapper.unmount();
+  });
 });
