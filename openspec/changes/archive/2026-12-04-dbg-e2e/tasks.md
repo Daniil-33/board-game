@@ -17,13 +17,13 @@
 
 ## 3. Evidence and documentation
 
-- [ ] 3.1 Capture E8 on staging at 390x844 using only debug actions, save the screenshot and reused stage-6 metric JSON, and verify the metric shows 40/40 board cells and the charge sheet/action within the viewport. Blocked: staging health SHA `beab5a72b1be5077201c07da57ee207638d7b5b5` differs from current `main` SHA `7c7806edb5c29dd188b9570a29eb04950faa878d`; no staging room was created.
+- [x] 3.1 Capture E8 on staging at 390x844 using only debug actions, save the screenshot and reused stage-6 metric JSON, and verify the metric shows 40/40 board cells and the charge sheet/action within the viewport. Evidence: `/srv/agents/evidence/TASK-dbg-e2e/e8/` (preflight, SHA-labeled screenshot, aggregate metric JSON; staging SHA matches `origin/main`).
 - [x] 3.2 Capture app/design pairs for room creation and the debug panel at 1440x900 and 390x844; verify the desktop screenshots have no page scroll and all files are paired and documented. Blank-image guard passed for all eight PNGs; app `/version.txt` matches producer head `fd1a07baffff02107987398eb671b0529d4fc3ce`.
 - [x] 3.3 Add the debug-mode completion entry under ROADMAP.md “Сделано”; verify the entry describes shipped scope without adding rules.
 
 ## 4. Integration verification
 
-- [ ] 4.1 Run `pnpm build`, `pnpm test`, `pnpm test:integration`, lint, and `openspec validate --all --strict`; record commands and results.
+- [x] 4.1 Run `pnpm build`, `pnpm test`, `pnpm test:integration`, lint, and `openspec validate --all --strict`; record commands and results. All passed; evidence/results were reported via `agentctl` on 2026-12-04.
 - [ ] 4.2 Review the final diff against TASK-dbg-e2e acceptance criteria, verify all four required CI checks pass on the exact head, and record residual risks and evidence locations.
 
 ## Workflow follow-up
