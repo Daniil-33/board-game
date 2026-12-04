@@ -367,7 +367,7 @@ test('E8 staging: debug chance loss charge remains reachable on mobile', async (
   writeFileSync(pathJoin(evidenceDir, `${name}-metrics.json`), JSON.stringify({
     stagingSha: sha,
     viewport: { width: 390, height: 844 },
-    screenshot: pathJoin(evidenceDir, `${name}-390x844.png`),
+    screenshot: `${name}-390x844.png`,
     geometry,
     chargeReachability,
   }, null, 2) + '\n');
