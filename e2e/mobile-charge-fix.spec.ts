@@ -343,6 +343,8 @@ test('E8 staging: debug chance loss charge remains reachable on mobile', async (
   await expect(actor.page.locator(sel('bank-charge'))).toBeVisible();
   expect(actor.view!.charge).toBeTruthy();
   expect(actor.view!.debug!.chanceOverride).toBeNull();
+  await actor.page.locator(sel('game-tab-board')).click();
+  await expect(actor.page.locator(sel('board-canvas'))).toBeVisible();
   const name = `e8-${sha}-chance-loss-charge`;
   await exerciseMobileLayouts(actor.page, '.game-dialogs', name, {
     transformReset: true,
