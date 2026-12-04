@@ -31,7 +31,7 @@ export { Q } from './money.js';
 export type { RngState } from './rng.js';
 export { RNG_ALGORITHM, absorbEntropy, seedRng, isValidSeed, isWellFormedRng, nextUint32, nextIntInclusive } from './rng.js';
 
-export type { PurchaseDecision, AuctionState, GameState, Phase, PlayerState, SetupState, TurnState, TurnQuotas, JailEntry, BankCharge, CasinoDecision } from './state.js';
+export type { PurchaseDecision, AuctionState, GameState, DebugState, Phase, PlayerState, SetupState, TurnState, TurnQuotas, JailEntry, BankCharge, CasinoDecision } from './state.js';
 export { genesis, MIN_PLAYERS, MAX_PLAYERS } from './state.js';
 
 export type { InvariantName } from './invariants.js';
@@ -64,6 +64,7 @@ export { CLASSIC_40 } from './board.js';
 export type { PendingDeadline } from './deadlines.js';
 export {
   pendingDeadlines,
+  turnDeadlinePassed,
   SETUP_ROLL_DURATION_MS,
   TURN_DURATION_MS,
   CONTINUATION_MS,
@@ -102,6 +103,7 @@ export { casinoCap, jailFee, landOn } from './special-cells.js';
 export type { CasinoOffered, CasinoResolved, CasinoDeclined, ChanceDrawn, JailAttemptFailed, JailReleased } from './special-cells.js';
 
 export { gameCommands, gameEngine } from './rules.js';
+export type { DebugEvent, DebugPauseEnded } from './debug.js';
 
 export { isPlainData, canonicalJson } from './canonical.js';
 

@@ -125,6 +125,8 @@ export interface Elimination {
 }
 
 export interface GameState {
+  /** Optional for source compatibility with existing view fixtures; engine-created and upgraded states materialize null. */
+  readonly debug?: DebugState | null | undefined;
   readonly mortgages: Readonly<Record<string, Mortgage>>;
   readonly eliminations: readonly Elimination[];
   readonly finishedAt: Timestamp | null;
@@ -163,6 +165,15 @@ export interface GameState {
   readonly jail: Readonly<Record<string, JailEntry>>;
 }
 
+export interface DebugState {
+  readonly startingCapital: Money | null;
+  readonly turnDurationMs: 45000 | 120000 | 300000 | 600000;
+  readonly diceOverride: readonly [number, number] | null;
+  readonly casinoOverride: 'win' | 'loss' | null;
+  readonly chanceOverride: 'gain-5' | 'loss-5' | 'gain-10' | 'loss-10' | null;
+  readonly pausedRemainingMs: number | null;
+}
+
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 
@@ -174,6 +185,7 @@ export function genesis(): GameState {
     revision: 0 as Revision,
     board: null, economy: null, balances: {},
     rulesVersion: null,
+    debug: null,
     phase: 'uninitialized',
     players: [],
     eliminated: [],

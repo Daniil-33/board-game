@@ -6,6 +6,7 @@ import { scheduleAfterSettlement } from './turns.js';
 import type { Timestamp } from './types.js';
 import type { GeneratedBoard } from './board/generate.js';
 import { fail, ok, targetGuard, type CommandRegistry } from './registry.js';
+import { turnDeadlinePassed } from './deadlines.js';
 
 /** All rent and building callers share the persisted mortgage flag. */
 export function isMortgaged(state: GameState, assetId: AssetId): boolean { return Object.hasOwn(state.mortgages, assetId); }
@@ -120,7 +121,7 @@ export const chargeCommands: CommandRegistry = {
       if (command.payload !== null) return fail('INVALID_PAYLOAD', 'PayCharge requires null');
       if (state.auction) return fail('AUCTION_IN_PROGRESS', 'Turn paused');
       if (command.actor.kind !== 'player' || command.actor.id !== state.turn!.playerId) return fail('NOT_ACTIVE_PLAYER', 'Not your turn');
-      if (context.now >= state.turn!.deadline) return fail('DEADLINE_PASSED', 'Turn expired');
+      if (turnDeadlinePassed(state,context.now)) return fail('DEADLINE_PASSED', 'Turn expired');
       if (!state.charge) return fail('NO_CHARGE', 'No pending charge');
       const result = settleCharge(state, false, context.now);
       if (result.bankrupt) {
@@ -146,7 +147,7 @@ export const rentCommands: CommandRegistry = {
       if (command.payload !== null) return fail('INVALID_PAYLOAD', 'PayRent requires null');
       if (state.auction) return fail('AUCTION_IN_PROGRESS', 'Turn paused');
       if (command.actor.kind !== 'player' || command.actor.id !== state.turn!.playerId) return fail('NOT_ACTIVE_PLAYER', 'Not your turn');
-      if (context.now >= state.turn!.deadline) return fail('DEADLINE_PASSED', 'Turn expired');
+      if (turnDeadlinePassed(state,context.now)) return fail('DEADLINE_PASSED', 'Turn expired');
       if (!state.rent) return fail('NO_RENT', 'No pending rent');
       const result = settleRent(state, false, context.now);
       if (result.bankrupt) {

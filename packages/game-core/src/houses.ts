@@ -4,6 +4,7 @@ import type { GameCommand, GameEvent } from './engine.js';
 import { creditBalance, debitBalance } from './money.js';
 import { isMortgaged, quantumRatio } from './rent.js';
 import { fail, ok, targetGuard, type CommandRegistry } from './registry.js';
+import { turnDeadlinePassed } from './deadlines.js';
 export type HouseErrorCode = 'PHASE_NOT_ALLOWED' | 'NOT_ACTIVE_PLAYER' | 'DECISION_PENDING' | 'AUCTION_IN_PROGRESS' | 'RENT_PENDING' | 'PAYMENT_PENDING' | 'NOT_A_BUILDABLE_ASSET' | 'NOT_OWNER' | 'GROUP_INCOMPLETE' | 'GROUP_MORTGAGED' | 'MAX_HOUSES' | 'UNEVEN_BUILD' | 'BUILD_QUOTA_USED' | 'INSUFFICIENT_FUNDS' | 'NO_HOUSES' | 'UNEVEN_SALE';
 /** House build cost Q(50% × price); a pure display helper shared with the client. */
 export function houseCost(price: Money): Money { return quantumRatio(price, 2); }
@@ -69,7 +70,7 @@ export const houseCommands: CommandRegistry = Object.fromEntries(['BuildHouse', 
     if (state.auction !== null) return fail('AUCTION_IN_PROGRESS', 'Turn is paused for auction');
     if (command.actor.kind !== 'player' || command.actor.id !== state.turn!.playerId) return fail('NOT_ACTIVE_PLAYER', `Turn ${state.turn!.turnId} belongs to ${state.turn!.playerId}`);
     const playerId = command.actor.id;
-    if (context.now >= state.turn!.deadline) return fail('DEADLINE_PASSED', 'Turn expired');
+    if (turnDeadlinePassed(state,context.now)) return fail('DEADLINE_PASSED', 'Turn expired');
     const error = (type === 'BuildHouse' ? buildLegality : saleLegality)(state, playerId, assetId);
     if (error) return fail(error, error);
     if (type === 'SellHouse') { const result = applyHouseSale(state, playerId, assetId, false); return ok(result.state, result.events); }

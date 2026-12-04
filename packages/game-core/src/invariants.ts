@@ -66,9 +66,23 @@ export function checkInvariants(state: GameState): void {
   checkBoard(state);
   checkBalances(state);
   checkPhaseShape(state);
+  checkDebug(state);
   checkAcquisition(state);
   checkRentBuilding(state);
   checkMortgages(state);
+}
+
+function checkDebug(state: GameState): void {
+  const bad = (detail:string):never => { throw new InvariantViolationError('phase-state-shape',`debug: ${detail}`); };
+  const d=state.debug;
+  if(d===undefined) return; // source-compatible pre-debug projections used by host fixtures.
+  if(d===null) { if(state.rulesVersion==='core-10' && state.phase!=='uninitialized' && state.phase!=='lobby' && state.phase!=='setup' && state.phase!=='playing' && state.phase!=='finished') bad('invalid ordinary marker'); return; }
+  if(d.startingCapital!==null && (!Number.isSafeInteger(d.startingCapital)||d.startingCapital<1000||d.startingCapital>1000000||d.startingCapital%10!==0))bad('invalid starting capital');
+  if(![45000,120000,300000,600000].includes(d.turnDurationMs))bad('invalid turn duration');
+  if(d.diceOverride!==null&&(!Array.isArray(d.diceOverride)||d.diceOverride.length!==2||d.diceOverride.some(v=>!Number.isInteger(v)||v<1||v>6)))bad('invalid dice override');
+  if(d.casinoOverride!==null&&!['win','loss'].includes(d.casinoOverride))bad('invalid casino override');
+  if(d.chanceOverride!==null&&!['gain-5','loss-5','gain-10','loss-10'].includes(d.chanceOverride))bad('invalid chance override');
+  if(d.pausedRemainingMs!==null&&(!Number.isSafeInteger(d.pausedRemainingMs)||d.pausedRemainingMs<0||state.phase!=='playing'))bad('invalid paused remaining time');
 }
 
 function shape(detail: string): never {

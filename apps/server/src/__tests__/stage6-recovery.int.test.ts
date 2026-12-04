@@ -60,14 +60,14 @@ it('restores a prisoner, casino offer, chance charge and redeem lock exactly',as
   for(let i=0;i<ids.length;i++) expect(restored.manager.get(ids[i]!)!.state).toEqual(expected[i]);
 });
 
-it('upgrades a core-8 prisoner snapshot to core-9 without losing attempts',async()=>{
+it('upgrades a core-8 prisoner snapshot to core-10 without losing attempts',async()=>{
   const id=await seedRoom(h.db),current=buildFixture('own-asset',['a','b'],T0);
   const playerId=current.turn!.playerId;
   const core8:GameState={...current,rulesVersion:'core-8',casino:undefined,jail:{[playerId]:{attemptsUsed:2}},positions:{...current.positions,[playerId]:10},turn:{...current.turn!,rolled:false}};
   await saveSnapshot(id,core8);
   const {manager}=h.manager();
   const room=await manager.open(id);
-  expect(room.state).toMatchObject({rulesVersion:'core-9',casino:null,jail:{[playerId]:{attemptsUsed:2}}});
+  expect(room.state).toMatchObject({rulesVersion:'core-10',casino:null,jail:{[playerId]:{attemptsUsed:2}},debug:null});
 });
 
 it('keeps genesis equal after shutdown snapshot and restore',async()=>{
@@ -86,7 +86,7 @@ it('upgrades a core-7 prisoner and mortgage in memory, then replays a new tail w
   const { legacy } = await insertOldSnapshot(id);
   const first = h.manager();
   const live = await first.manager.open(id);
-  expect(live.state.rulesVersion).toBe('core-9');
+  expect(live.state.rulesVersion).toBe('core-10');
   expect(live.state.charge).toBeNull();
   expect(live.state.casino).toBeNull();
   expect(live.state.jail).toEqual(legacy.jail);

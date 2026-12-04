@@ -13,6 +13,7 @@ import type {
 import type { GameState, Phase } from './state.js';
 import { checkInvariants } from './invariants.js';
 import { absorbEntropy } from './rng.js';
+import { after } from './deadlines.js';
 
 /** Error codes produced by the engine's envelope checks. */
 export type EnvelopeErrorCode =
@@ -179,8 +180,21 @@ export function createEngine(registry: CommandRegistry): GameEngine<GameState, G
         return rejected(state, command, result.error.code, result.error.message);
       }
 
+      let acceptedState=result.state;
+      const acceptedEvents=[...result.events];
+      const openedAuction=state.auction===null&&acceptedState.auction!==null;
+      const openedPurchase=state.purchase===null&&acceptedState.purchase!==null;
+      if(state.debug&&state.debug.pausedRemainingMs!==null&&(openedAuction||openedPurchase)&&acceptedState.turn!==null&&acceptedState.debug){
+        const reason=openedAuction?'auction':'purchase';
+        const turnId=acceptedState.turn.turnId;
+        acceptedState={...acceptedState,turn:{...acceptedState.turn,deadline:after(context.now,state.debug.pausedRemainingMs),...(openedAuction?{pausedRemainingMs:state.debug.pausedRemainingMs}:{})},debug:{...acceptedState.debug,pausedRemainingMs:null}};
+        if(openedAuction){const turnPausedIndex=acceptedEvents.findIndex(event=>event.type==='TurnPaused');if(turnPausedIndex>=0)acceptedEvents[turnPausedIndex]={...acceptedEvents[turnPausedIndex]!,payload:{turnId,pausedRemainingMs:state.debug.pausedRemainingMs}};}
+        const openingEvent=reason==='auction'?'AuctionStarted':'PurchaseOffered';
+        const index=acceptedEvents.findIndex(event=>event.type===openingEvent);
+        acceptedEvents.splice(index<0?acceptedEvents.length:index+1,0,{type:'DebugPauseEnded',payload:{reason}});
+      }
       const revision = (state.revision + 1) as Revision;
-      const next: GameState = { ...result.state, revision };
+      const next: GameState = { ...acceptedState, revision };
       checkInvariants(next);
 
       return {
@@ -189,7 +203,7 @@ export function createEngine(registry: CommandRegistry): GameEngine<GameState, G
         previousRevision: state.revision,
         revision,
         state: next,
-        events: [...result.events],
+        events: acceptedEvents,
       };
     },
   };

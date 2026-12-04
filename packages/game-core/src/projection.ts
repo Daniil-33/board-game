@@ -26,7 +26,7 @@ export type Visibility = 'public' | 'secret';
  * makes adding a state field without classifying it a compile error.
  */
 export const STATE_VISIBILITY = {
-  mortgages: 'public', eliminations: 'public', finishedAt: 'public',
+  mortgages: 'public', eliminations: 'public', finishedAt: 'public', debug: 'public',
   houses: 'public', rent: 'public', charge: 'public', casino: 'public', owners: 'public', purchase: 'public', auction: 'public',
   board: 'public', economy: 'public', balances: 'public',
   revision: 'public',
@@ -48,7 +48,7 @@ type PublicStateKey = {
 }[keyof GameState];
 
 /** What a client may see of the game state. */
-export type StateView = { readonly [K in Exclude<PublicStateKey, 'mortgages' | 'charge'>]: GameState[K] } & { readonly charge?: GameState['charge'] | undefined; readonly rentQuotes: Readonly<Record<string, RentQuote>>;
+export type StateView = { readonly [K in Exclude<PublicStateKey, 'mortgages' | 'charge' | 'debug'>]: GameState[K] } & { readonly debug?: GameState['debug']; readonly charge?: GameState['charge'] | undefined; readonly rentQuotes: Readonly<Record<string, RentQuote>>;
   readonly mortgages: Readonly<Record<string, import('./state.js').Mortgage & {readonly remainingLaps: number}>>;
   readonly result: {readonly winner: PlayerId; readonly finishedAt: import('./types.js').Timestamp; readonly eliminations: GameState['eliminations']; readonly finalBalances: GameState['balances']} | null;
 };
@@ -79,6 +79,7 @@ export function projectState(state: GameState, viewer: Viewer): StateView {
   normalizeViewer(state, viewer);
   const view: Partial<Record<PublicStateKey, unknown>> = {};
   for (const key of PUBLIC_STATE_KEYS) {
+    if (state[key] === undefined) continue;
     view[key] = copy(state[key]);
   }
   return { ...view, rentQuotes: rentQuotes(state),
@@ -119,10 +120,11 @@ export const EVENT_VISIBILITY = {
   TurnEnded: 'public',
   SentToJail: 'public',
   CasinoOffered:'public', CasinoResolved:'public', CasinoDeclined:'public', ChanceDrawn:'public', JailAttemptFailed:'public', JailReleased:'public',
+  DebugActionApplied:'public', DebugOverrideUsed:'public', DebugPauseEnded:'public',
 } as const satisfies Record<CoreEvent['type'], Visibility>;
 
 /** Every event type this rules version emits. */
-export type CoreEvent = DebtEvent | LifecycleEvent | SetupEvent | TurnEvent | ResignationEvent | RentEvent | import('./rent.js').ChargeEvent | HouseEvent | MortgageEvent | import('./special-cells.js').CasinoOffered | import('./special-cells.js').CasinoResolved | import('./special-cells.js').CasinoDeclined | import('./special-cells.js').ChanceDrawn | import('./special-cells.js').JailAttemptFailed | import('./special-cells.js').JailReleased;
+export type CoreEvent = DebtEvent | LifecycleEvent | SetupEvent | TurnEvent | ResignationEvent | RentEvent | import('./rent.js').ChargeEvent | HouseEvent | MortgageEvent | import('./special-cells.js').CasinoOffered | import('./special-cells.js').CasinoResolved | import('./special-cells.js').CasinoDeclined | import('./special-cells.js').ChanceDrawn | import('./special-cells.js').JailAttemptFailed | import('./special-cells.js').JailReleased | import('./debug.js').DebugEvent | import('./debug.js').DebugPauseEnded;
 
 /** An event reached projection without a visibility classification: an engine defect. */
 export class UnclassifiedEventError extends Error {
