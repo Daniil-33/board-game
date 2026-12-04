@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { type Page } from '@playwright/test';
 import { test, expect, sel, createRoom, join, start, resign, waitGameReady } from './helpers';
 
-type ManifestEntry = { file: string; src?: string; imports?: string[]; dynamicImports?: string[]; assets?: string[] };
+type ManifestEntry = { file: string; imports?: string[]; dynamicImports?: string[]; assets?: string[] };
 type Manifest = Record<string, ManifestEntry>;
 
 function filesFrom(manifest: Manifest, key: string, includeDynamic: boolean, seen = new Set<string>()): Set<string> {
@@ -40,7 +40,9 @@ test('defers game, board, Pixi, sound and dialogs until game entry and requests 
   const publicManifest = await request.get('/.vite/manifest.json');
   expect(publicManifest.status()).toBe(404);
   const app = manifest['index.html']!;
-  const gameKey = Object.keys(manifest).find((key) => manifest[key]?.src === 'src/pages/game/index.ts');
+  const gameKey = app.dynamicImports?.find((key) =>
+    !key.includes('game-over') && manifest[key]?.assets?.some((asset) => asset.endsWith('.mp3')),
+  );
   const gameOverKey = app.dynamicImports?.find((key) => key.includes('game-over'));
   expect(gameKey, 'Vite manifest has a dynamic game-screen entry').toBeTruthy();
   expect(gameOverKey, 'Vite manifest has a dynamic game-over dialog entry').toBeTruthy();
@@ -52,6 +54,7 @@ test('defers game, board, Pixi, sound and dialogs until game entry and requests 
     .map(([, entry]) => entry.file));
   const gameOverFile = manifest[gameOverKey!]!.file;
   expect(gameFiles.has(manifest[gameKey!]!.file)).toBe(true);
+  expect(manifest[gameKey!]!.assets?.some((asset) => asset.endsWith('.mp3'))).toBe(true);
   expect([...pixiFiles].some((file) => gameFiles.has(file))).toBe(true);
   expect([...initialFiles].some((file) => pixiFiles.has(file))).toBe(false);
 
