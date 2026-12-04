@@ -9,6 +9,8 @@ import {gameEngine} from '../rules.js';
 import {projectState} from '../projection.js';
 import {projectEvents} from '../projection.js';
 import {rentFor} from '../rent.js';
+import {lapReward} from '../money.js';
+import type {Money} from '../types.js';
 import type {GameCommand} from '../engine.js';
 
 const debugCmd=(g:ReturnType<typeof playingGame>,type:string,payload:unknown,actor='a'):GameCommand=>cmd(type,payload,{actor:player(actor),rev:g.state.revision});
@@ -71,6 +73,7 @@ describe('debug core',()=>{
   it('uses configured starting capital and gives every regular turn its configured duration',()=>{
     const g=playingGame(['a','b','c'],42,{startingCapital:25000,turnDurationMs:300000});
     expect(g.state.economy?.startingCapital).toBe(25000);
+    expect(lapReward(25000 as Money)).toBe(3330);
     expect(g.state.balances).toEqual({a:25000,b:25000,c:25000});
     expect(g.state.turn?.deadline).toBe(g.now+300000);
   });
@@ -234,6 +237,16 @@ describe('debug core',()=>{
       expect(g.state.positions.a).toBe(cell.index);
       expect(g.state.turn).toMatchObject({rolled:true,doublesStreak:0,pendingBonus:false});
     }
+  });
+
+  it.each(Array.from({length:11},(_,index)=>index+2))('uses diceSum %i for debug energy rent',diceSum=>{
+    const g=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:45000});
+    const cell=g.state.board!.cells.find(c=>c.kind==='energy')!;
+    expect(debug(g,'DebugGiveAsset',{assetId:cell.asset!.assetId,playerId:'b'}).kind).toBe('accepted');
+    const expected=rentFor(g.state,cell.asset!.assetId,diceSum);
+    const result=debug(g,'DebugMoveToken',{cell:cell.index,diceSum});
+    expect(result.kind).toBe('accepted');
+    expect(g.state.rent).toMatchObject({kind:'energy',diceSum,amount:expected,ownerId:pid('b')});
   });
 
   it('sets house count zero as an accepted no-op when already empty and removes a one-house entry',()=>{

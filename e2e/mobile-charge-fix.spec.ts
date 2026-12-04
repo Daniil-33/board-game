@@ -1,6 +1,6 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join as pathJoin } from 'node:path';
-import { test, expect, sel, active, type Actor } from './helpers';
+import { test, expect, sel, active, join, start, setup, type Actor } from './helpers';
 import { load, click } from './fixture-helpers';
 import { cellRect } from '../apps/client/src/widgets/board/layout';
 
@@ -32,6 +32,11 @@ const uncoveredFloors = {
 } as const;
 
 test.beforeEach(({}, info) => {
+  const stagingE8 = info.title.startsWith('E8 staging:');
+  if (stagingE8) {
+    test.skip(process.env['E2E_STAGING_E8'] !== '1', 'Requires explicit staging E8 run');
+    return;
+  }
   test.skip(process.env['E2E_FIXTURES'] !== '1', 'Requires isolated fixture stack');
   const expectedSeed = Object.entries(expectedSeedByCase).find(([name]) => info.title.includes(name))?.[1];
   if (expectedSeed) {
@@ -296,6 +301,76 @@ test('stage 6 mobile: chance loss charge keeps its sheet and board in bounds', a
     chargeReachability: true,
     uncoveredFloor: uncoveredFloors['chance-loss-charge'],
   });
+});
+
+test('E8 staging: negative chance card then bank charge stay reachable on mobile', async ({ actors }) => {
+  const sha = process.env['E8_STAGING_SHA'];
+  const evidenceDir = process.env['E2E_RESPONSIVE_EVIDENCE_DIR'];
+  if (!sha || !/^[0-9a-f]{40}$/.test(sha) || !evidenceDir) throw new Error('E8_STAGING_SHA and E2E_RESPONSIVE_EVIDENCE_DIR are required');
+  mkdirSync(evidenceDir, { recursive: true });
+  const players = await actors(2);
+  const host = players[0]!;
+  await Promise.all(players.map(player => player.page.setViewportSize({ width: 390, height: 844 })));
+  await host.page.locator(sel('open-create')).click();
+  await host.page.locator(sel('debug-create-toggle')).check();
+  await host.page.locator(sel('debug-capital')).fill('25000');
+  await host.page.locator(sel('debug-duration')).selectOption('120000');
+  await host.page.locator(sel('create')).click();
+  await expect(host.page.locator(sel('screen-room'))).toBeVisible();
+  await expect(host.page.locator(sel('debug-badge'))).toBeVisible();
+  const version = await host.page.request.get(new URL('/version.txt', host.page.url()).toString());
+  expect(version.ok()).toBe(true);
+  expect((await version.text()).trim()).toBe(sha);
+  const roomId = await host.page.evaluate(() => JSON.parse(localStorage.getItem('game.room')!).roomId as string);
+  await join(players[1]!, roomId);
+  await start(players);
+  await setup(players);
+  const actor = await active(players);
+  await actor.page.locator(sel('game-tab-debug')).click();
+  await expect(actor.page.locator(sel('debug-sheet-host'))).toBeVisible();
+  const chanceCell = actor.view!.board!.cells.find(cell => cell.kind === 'chance')!;
+  const setAckCount = actor.acks.length;
+  await actor.page.locator(sel('debug-chance-card')).selectOption('loss-5');
+  await actor.page.locator(sel('debug-chance-set')).click();
+  await expect.poll(() => actor.acks.slice(setAckCount).some(ack => ack.outcome === 'accepted')).toBe(true);
+  expect(actor.view!.debug!.chanceOverride).toBe('loss-5');
+  const moveAckCount = actor.acks.length;
+  await actor.page.locator(sel('debug-cell')).selectOption(String(chanceCell.index));
+  await actor.page.locator(sel(`debug-move-token-${chanceCell.index}`)).click();
+  await expect.poll(() => actor.acks.slice(moveAckCount).some(ack => ack.outcome === 'accepted')).toBe(true);
+  expect(actor.view!.positions[actor.id]).toBe(chanceCell.index);
+  await expect(actor.page.locator(sel('special-event-reveal'))).toBeVisible();
+  await expect(actor.page.locator(sel('bank-charge'))).toBeVisible();
+  expect(actor.view!.charge).toBeTruthy();
+  expect(actor.view!.debug!.chanceOverride).toBeNull();
+  expect(actor.events.map(({ event }) => event)).toContainEqual({
+    type: 'DebugOverrideUsed', payload: { kind: 'chance', value: 'loss-5' },
+  });
+  expect(actor.events.some(({ event }) => event.type === 'ChanceDrawn'
+    && (event.payload as { card: string }).card === 'loss-5')).toBe(true);
+  await actor.page.locator(sel('game-tab-board')).click();
+  await expect(actor.page.locator(sel('board-canvas'))).toBeVisible();
+  const name = `e8-${sha}-chance-loss-charge`;
+  await exerciseMobileLayouts(actor.page, '.game-dialogs', name, {
+    transformReset: true,
+    assertUnclippedHost: true,
+    chargeReachability: true,
+    uncoveredFloor: 18,
+  });
+  await actor.page.setViewportSize({ width: 390, height: 844 });
+  await expect(actor.page.locator(sel('bank-charge'))).toBeVisible();
+  await expect(actor.page.locator(sel('charge-manage-assets'))).toBeVisible();
+  const screenshot = pathJoin(evidenceDir, `${name}-390x844.png`);
+  await actor.page.screenshot({ path: screenshot, fullPage: false });
+  const geometry = JSON.parse(readFileSync(pathJoin(evidenceDir, `${name}-geometry.json`), 'utf8')) as Record<string, unknown>;
+  const chargeReachability = JSON.parse(readFileSync(pathJoin(evidenceDir, `${name}-charge-reachability.json`), 'utf8')) as unknown;
+  writeFileSync(pathJoin(evidenceDir, `${name}-metrics.json`), JSON.stringify({
+    stagingSha: sha,
+    viewport: { width: 390, height: 844 },
+    screenshot: `${name}-390x844.png`,
+    geometry,
+    chargeReachability,
+  }, null, 2) + '\n');
 });
 
 test('stage 6 mobile: casino decision keeps its dialog and board in bounds', async ({ actors }) => {

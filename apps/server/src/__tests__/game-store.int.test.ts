@@ -12,7 +12,7 @@ import { sql } from 'kysely';
 const h = useHarness();
 
 /** A core session played to `revision`, with the state after every revision. */
-function played(revision: number) {
+function played(revision: number, debug = false) {
   const session = createSession(gameEngine);
   const entropy = seededEntropy(3);
   const states = new Map<number, GameState>();
@@ -21,7 +21,7 @@ function played(revision: number) {
     if (result.kind !== 'accepted') throw new Error(result.error.code);
     states.set(result.revision, result.state);
   };
-  run(sys('CreateGame', { seed: 9, rulesVersion: CURRENT_RULES_VERSION }, 0));
+  run(sys('CreateGame', { seed: 9, rulesVersion: CURRENT_RULES_VERSION, ...(debug ? { debug: { startingCapital: null, turnDurationMs: 120000 } } : {}) }, 0));
   run(sys('AddPlayer', { playerId: 'a' }, 1));
   run(sys('AddPlayer', { playerId: '__proto__' }, 2));
   run(sys('StartGame', null, 3));
@@ -130,6 +130,17 @@ describe('game store', () => {
     await store.writeSnapshot(gameId, states.get(5)!);
     await store.writeSnapshot(gameId, states.get(3)!);
     expect(await snapshotRevisions(h.db, gameId)).toEqual([3, 5]);
+  });
+
+  it.each([false, true])('persists snapshot debug marker consistently with its room (%s)', async (debug) => {
+    const store = createGameStore(h.db);
+    const gameId = await seedRoom(h.db);
+    await h.db.updateTable('rooms').set({ debug }).where('id', '=', gameId).execute();
+    const { states } = played(4, debug);
+    await store.writeSnapshot(gameId, states.get(4)!);
+    const stored = await h.db.selectFrom('game_snapshots').select('state').where('game_id', '=', gameId).executeTakeFirstOrThrow();
+    const room = await h.db.selectFrom('rooms').select('debug').where('id', '=', gameId).executeTakeFirstOrThrow();
+    expect(stored.state.debug !== null).toBe(room.debug);
   });
 
   it('lists rooms in an active status and knows which rooms exist', async () => {
