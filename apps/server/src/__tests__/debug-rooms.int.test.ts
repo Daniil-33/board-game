@@ -136,6 +136,7 @@ describe('debug room server switch', () => {
     const resumeSocket = await connect(restarted, resumeGuest, roomId).then(({ socket }) => socket);
     expect(resumable.state.debug?.pausedRemainingMs).toBe(remaining);
     expect(pendingDeadlines(resumable.state)).toEqual([]);
+    expect(restarted.clock.pending).toEqual([]);
     resumeSocket.send({ t: 'Command', commandId: 'resume-after-recovery', type: 'DebugResume',
       expected: { kind: 'revision', revision: resumable.state.revision }, payload: null });
     expect(await resumeSocket.nextOf('Ack')).toMatchObject({ outcome: 'accepted' });

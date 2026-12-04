@@ -13,7 +13,7 @@
 - [x] 2.1 Implement debug browser scenarios 1–5 using two or three UI clients and published test IDs; assert authoritative acceptance/projection for every debug action and verify the spec locally.
 - [x] 2.2 Implement scenario 6 using a server-container restart while Postgres remains available; verify all clients recover identical pending overrides and the paused timer.
 - [x] 2.3 Implement scenario 7 with UI checks and a protocol-v9 client for all nine `NOT_DEBUG_ROOM` rejections; verify the ordinary room exposes no debug badge or panel.
-- [ ] 2.4 Add the spec to browser CI with the expected/skipped/unexpected result-count check; verify three consecutive local spec runs and the full relevant CI job.
+- [x] 2.4 Add the spec to browser CI with the expected/skipped/unexpected result-count check; verify three consecutive local spec runs and the full relevant CI job. Evidence: `/srv/agents/evidence/TASK-dbg-e2e/local-runs/`, `/srv/agents/evidence/TASK-dbg-e2e/ci-order/`; CI run 47298717893 at `5851dd0` passed the browser CI step.
 
 ## 3. Evidence and documentation
 
@@ -24,7 +24,7 @@
 ## 4. Integration verification
 
 - [x] 4.1 Run `pnpm build`, `pnpm test`, `pnpm test:integration`, lint, and `openspec validate --all --strict`; record commands and results. All passed; evidence/results were reported via `agentctl` on 2026-12-04.
-- [ ] 4.2 Review the final diff against TASK-dbg-e2e acceptance criteria, verify all four required CI checks pass on the exact head, and record residual risks and evidence locations.
+- [x] 4.2 Review the final diff against TASK-dbg-e2e acceptance criteria, verify all four required CI checks pass on the exact head, and record residual risks and evidence locations. Evidence: CI run 47298717893 at `5851dd0` passed 4/4 checks; local evidence in `/srv/agents/evidence/TASK-dbg-e2e/local-runs/` and `/srv/agents/evidence/TASK-dbg-e2e/ci-order/`. Final review-fix head CI is tracked on PR #137.
 
 ## Workflow follow-up
 

@@ -54,9 +54,9 @@ async function debugClick(actor: Actor, testId: string, outcome: 'accepted' | 'r
 }
 
 async function debugSync(players: Actor[], expected: Partial<NonNullable<StateView['debug']>>) {
-  const revision = players[0]!.view!.revision;
+  const revision = Math.max(...players.map(player => player.view!.revision));
   for (const player of players) {
-    await expect.poll(() => player.view?.revision).toBe(revision);
+    await expect.poll(() => player.view?.revision).toBeGreaterThanOrEqual(revision);
     expect(player.view!.debug).toMatchObject(expected);
     await expect(player.page.locator(sel('debug-pending-overrides'))).toBeVisible();
   }
@@ -142,6 +142,8 @@ test(`${DEBUG_TAG} scenario 1: configured capital derives lap reward on a normal
   await action(roller, 'RollDice');
   expect(roller.view!.positions[roller.id]).toBe(1);
   const lapReward = roller.view!.economy!.lapReward;
+  // Source formula: packages/game-core/src/money.ts — 10 * floor(2 * capital / 150).
+  expect(lapReward).toBe(10 * Math.floor(2 * 25_000 / 150));
   expect(roller.view!.balances[roller.id]).toBe(before + lapReward);
   expect(roller.events.slice(eventCount).map(({ event }) => event)).toContainEqual({
     type: 'BalanceChanged',
@@ -224,6 +226,8 @@ test(`${DEBUG_TAG} scenario 3: houses charge expected rent; debug movement acros
   await owner.page.locator(sel('debug-cell')).selectOption('35');
   await debugClick(owner, 'debug-move-token-35');
   expect(owner.view!.turn!.rolled).toBe(true);
+  expect(owner.view!.turn!.pendingBonus).toBe(false);
+  expect(owner.view!.turn!.doublesStreak).toBe(0);
   expect(owner.view!.balances[owner.id]).toBe(balanceBeforeMove);
   await action(owner, 'EndTurn');
 
@@ -252,7 +256,11 @@ test(`${DEBUG_TAG} scenario 3: houses charge expected rent; debug movement acros
   await debugClick(owner, 'debug-move-token-5');
   expect(owner.view!.positions[owner.id]).toBe(5);
   expect(owner.view!.turn!.rolled).toBe(true);
+  expect(owner.view!.turn!.pendingBonus).toBe(false);
+  expect(owner.view!.turn!.doublesStreak).toBe(0);
   expect(owner.view!.balances[owner.id]).toBe(beforeCross);
+  expect(owner.view!.purchase).toMatchObject({ playerId: owner.id, cell: 5 });
+  await expect(owner.page.locator(sel('purchase'))).toBeVisible();
 });
 
 test(`${DEBUG_TAG} scenario 4: money changes are accepted and insufficient take is explained`, async ({ actors }) => {
@@ -271,7 +279,10 @@ test(`${DEBUG_TAG} scenario 4: money changes are accepted and insufficient take 
   const rejection = await debugClick(actor, `debug-money-take-${actor.id}`, 'rejected');
   expect(rejection.error?.code).toBe('INSUFFICIENT_FUNDS');
   await expect(actor.page.locator(sel('debug-rejection-reasons'))).toBeVisible();
-  await expect(actor.page.locator(sel('debug-rejection-INSUFFICIENT_FUNDS-0'))).toBeVisible();
+  const inlineReason = actor.page.locator(sel('debug-rejection-INSUFFICIENT_FUNDS-0'));
+  await expect(inlineReason).toBeVisible();
+  await expect(inlineReason).toHaveText('У игрока недостаточно средств.');
+  await expect(inlineReason).not.toContainText('INSUFFICIENT_FUNDS');
 });
 
 test(`${DEBUG_TAG} scenario 5: pause displays remaining time and resume restarts the deadline`, async ({ actors }) => {
@@ -282,9 +293,12 @@ test(`${DEBUG_TAG} scenario 5: pause displays remaining time and resume restarts
   expect(actor.view!.debug!.pausedRemainingMs).toBeGreaterThan(0);
   await expect(actor.page.locator(sel('debug-paused-time'))).toBeVisible();
   const paused = actor.view!.debug!.pausedRemainingMs!;
-  await debugClick(actor, 'debug-pause');
+  const resume = await debugClick(actor, 'debug-pause');
+  expect(resume.outcome).toBe('accepted');
+  const ackTime = Date.now();
   expect(actor.view!.debug!.pausedRemainingMs).toBeNull();
   const deadline = actor.view!.turn!.deadline;
+  expect(Math.abs((deadline - ackTime) - paused)).toBeLessThanOrEqual(2_000);
   await expect.poll(() => deadline - Date.now()).toBeLessThan(paused);
 });
 
@@ -326,10 +340,13 @@ test(`${DEBUG_TAG} scenario 6: paused state and overrides survive server restart
   await expect.poll(() => Date.now() - firstReadingAt, { timeout: 10_000 }).toBeGreaterThanOrEqual(5_000);
   const secondReading = await actor.page.locator(sel('debug-paused-time')).innerText();
   expect(secondReading).toBe(firstReading);
+  const pausedRemainingMs = expected.pausedRemainingMs!;
   const resume = await debugClick(actor, 'debug-pause');
   expect(resume.outcome).toBe('accepted');
+  const ackTime = Date.now();
   expect(actor.view!.debug!.pausedRemainingMs).toBeNull();
-  const remainingAtResume = actor.view!.turn!.deadline - Date.now();
+  const remainingAtResume = actor.view!.turn!.deadline - ackTime;
+  expect(Math.abs(remainingAtResume - pausedRemainingMs)).toBeLessThanOrEqual(2_000);
   await expect.poll(() => actor.view!.turn!.deadline - Date.now(), { timeout: 5_000 }).toBeLessThan(remainingAtResume - 2_000);
 });
 

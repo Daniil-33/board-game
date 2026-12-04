@@ -9,6 +9,8 @@ import {gameEngine} from '../rules.js';
 import {projectState} from '../projection.js';
 import {projectEvents} from '../projection.js';
 import {rentFor} from '../rent.js';
+import {lapReward} from '../money.js';
+import type {Money} from '../types.js';
 import type {GameCommand} from '../engine.js';
 
 const debugCmd=(g:ReturnType<typeof playingGame>,type:string,payload:unknown,actor='a'):GameCommand=>cmd(type,payload,{actor:player(actor),rev:g.state.revision});
@@ -71,6 +73,7 @@ describe('debug core',()=>{
   it('uses configured starting capital and gives every regular turn its configured duration',()=>{
     const g=playingGame(['a','b','c'],42,{startingCapital:25000,turnDurationMs:300000});
     expect(g.state.economy?.startingCapital).toBe(25000);
+    expect(lapReward(25000 as Money)).toBe(3330);
     expect(g.state.balances).toEqual({a:25000,b:25000,c:25000});
     expect(g.state.turn?.deadline).toBe(g.now+300000);
   });
