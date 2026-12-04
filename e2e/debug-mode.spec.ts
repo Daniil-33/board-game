@@ -6,6 +6,25 @@ import { join as pathJoin } from 'node:path';
 
 const DEBUG_TAG = '@debug-mode';
 
+async function assertInsideViewport(actor: Actor, testId: string): Promise<void> {
+  const control = actor.page.locator(sel(testId));
+  await expect(control).toBeVisible();
+  const box = await control.boundingBox();
+  expect(box, `${testId} has a bounding box`).not.toBeNull();
+  const viewport = await actor.page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  expect(box!.x, `${testId} left edge is inside the viewport`).toBeGreaterThanOrEqual(0);
+  expect(box!.y, `${testId} top edge is inside the viewport`).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width, `${testId} right edge is inside the viewport`).toBeLessThanOrEqual(viewport.width);
+  expect(box!.y + box!.height, `${testId} bottom edge is inside the viewport`).toBeLessThanOrEqual(viewport.height);
+}
+
+async function assertDesktopDebugGameFits(actor: Actor): Promise<void> {
+  await actor.page.setViewportSize({ width: 1440, height: 900 });
+  await expect(actor.page.locator(sel('debug-panel'))).toBeVisible();
+  await expect.poll(() => actor.page.evaluate(() => window.scrollY === 0
+    && document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+}
+
 async function createDebugRoom(host: Actor, capital = 25_000, duration = 120_000): Promise<string> {
   await host.page.locator(sel('open-create')).click();
   await host.page.locator(sel('debug-create-toggle')).check();
@@ -13,8 +32,9 @@ async function createDebugRoom(host: Actor, capital = 25_000, duration = 120_000
   await host.page.locator(sel('debug-duration')).selectOption(String(duration));
   await captureScreens(host.page, 'debug-room-create');
   await host.page.setViewportSize({ width: 1440, height: 900 });
-  await expect.poll(() => host.page.evaluate(() => window.scrollY === 0
-    && document.documentElement.scrollHeight <= window.innerHeight)).toBe(true);
+  for (const testId of ['debug-create-toggle', 'debug-capital', 'debug-duration', 'create']) {
+    await assertInsideViewport(host, testId);
+  }
   await host.page.locator(sel('create')).click();
   await expect(host.page.locator(sel('screen-room'))).toBeVisible();
   await expect(host.page.locator(sel('debug-badge'))).toBeVisible();
@@ -134,6 +154,7 @@ test(`${DEBUG_TAG} scenario 2: pending double, casino win and negative chance ar
   const players = await actors(3);
   await enterGame(players);
   const setter = await active(players);
+  await assertDesktopDebugGameFits(setter);
   await setter.page.locator(sel('debug-die-1')).fill('2');
   await setter.page.locator(sel('debug-die-2')).fill('2');
   await debugClick(setter, 'debug-set-dice');

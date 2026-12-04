@@ -303,7 +303,7 @@ test('stage 6 mobile: chance loss charge keeps its sheet and board in bounds', a
   });
 });
 
-test('E8 staging: debug chance loss charge remains reachable on mobile', async ({ actors }) => {
+test('E8 staging: negative chance card then bank charge stay reachable on mobile', async ({ actors }) => {
   const sha = process.env['E8_STAGING_SHA'];
   const evidenceDir = process.env['E2E_RESPONSIVE_EVIDENCE_DIR'];
   if (!sha || !/^[0-9a-f]{40}$/.test(sha) || !evidenceDir) throw new Error('E8_STAGING_SHA and E2E_RESPONSIVE_EVIDENCE_DIR are required');
