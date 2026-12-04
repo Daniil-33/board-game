@@ -72,7 +72,7 @@ DebugState = {
 | `DebugSetCasino` | `{result}` | sets `nextCasino` |
 | `DebugSetChance` | `{card}` | sets `nextChance` |
 | `DebugPause` / `DebugResume` | `null` | I1: freezes the turn deadline, including a forced-roll continuation (stores the remaining ms); `pendingDeadlines` omits the turn target while paused; resume sets `deadline = now + remaining`. Purchase and auction timers are unaffected; pause is rejected during an auction or purchase decision (`TIMER_NOT_PAUSABLE`). |
-| `DebugMoveToken` | `{cell}` | C8: active player, before the roll; rejected in jail (G1, `IN_JAIL`). Sets the position with no lap reward and no mortgage lap (G3); applies `landOn`; turn rolled, not a double. |
+| `DebugMoveToken` | `{cell, diceSum?}` | C8 (r2 of this design: `diceSum` 2..12 is REQUIRED when the landing charges energy rent to another active player, used only for that rent; omit it otherwise; `null` is rejected): active player, before the roll; rejected in jail (G1, `IN_JAIL`). Sets the position with no lap reward and no mortgage lap (G3); applies `landOn`; turn rolled, not a double. |
 | `DebugAdjustMoney` | `{playerId, delta}` | C9: a multiple of 10; the result is >= 0, no debt. |
 | `DebugGiveAsset` | `{assetId, playerId}` | C10: free or owned; rejected if the asset's group has houses (G5, `GROUP_HAS_HOUSES`); a mortgage moves unchanged, with the giver's `lockedTurnId` cleared (G2). |
 | `DebugSetHouses` | `{assetId, count}` | C10: 0-4; the owner owns the whole group; the even-building invariant holds; rejected on a mortgaged asset. |
@@ -82,6 +82,7 @@ DebugState = {
 **Events (C12).** Reading of C12: "overrides are shown when they are used, not when they are set" refers to the JOURNAL entry. A pending override is visible in the panel and projection from the moment it is set (r2 G4; CTO 20261203T204435Z).
 
 **Events:**
+- opening a purchase decision or an auction while debug-paused AUTO-ENDS the pause (deadline = now + remaining) and emits `DebugPauseEnded { reason: 'purchase' | 'auction' }` (r2 of this design; keeps I1 "purchase and auction timers keep running");
 - every `Debug*` command emits `DebugActionApplied { actorId, action, details }`; the journal shows it marked "отладка";
 - an override that is consumed emits `DebugOverrideUsed { kind, value }` next to the normal event (`DiceRolled` / `CasinoResolved` / `ChanceDrawn`);
 - the journal entry is written on USE (G4).
@@ -124,3 +125,13 @@ Each task is one PR through review, `pr-merge-gate` and post-merge main CI. Stag
 
 - **Debug paths leaking into ordinary rooms (handoff risk):** covered by core AND server rejection tests (C2) plus the production guard (E2).
 - **Override consumption order:** each override is used exactly at its draw site; the tests assert that `state.rng` is unchanged when an override is used, and advanced when it isn't.
+
+## Revision history
+
+- 1 (PR #130): initial TL design.
+- 2: aligned with the merged core (PR #131, `c796c26`; the archived OpenSpec `dbg-core` holds the full rejection table). Changes:
+  - `DebugMoveToken {cell, diceSum?}` for energy rent (TL decision on review RVW-003; the CTO was informed);
+  - the pause auto-ends when a purchase decision or auction opens, with the event `DebugPauseEnded`;
+  - additional codes `TIMER_ALREADY_PAUSED`, `TIMER_NOT_PAUSED` and `ALREADY_OWNER`;
+  - `NOT_DEBUG_ROOM` precedes payload validation;
+  - a debug pause clears when its turn closes.
