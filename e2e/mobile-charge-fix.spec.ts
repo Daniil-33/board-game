@@ -343,6 +343,11 @@ test('E8 staging: debug chance loss charge remains reachable on mobile', async (
   await expect(actor.page.locator(sel('bank-charge'))).toBeVisible();
   expect(actor.view!.charge).toBeTruthy();
   expect(actor.view!.debug!.chanceOverride).toBeNull();
+  expect(actor.events.map(({ event }) => event)).toContainEqual({
+    type: 'DebugOverrideUsed', payload: { kind: 'chance', value: 'loss-5' },
+  });
+  expect(actor.events.some(({ event }) => event.type === 'ChanceDrawn'
+    && (event.payload as { card: string }).card === 'loss-5')).toBe(true);
   await actor.page.locator(sel('game-tab-board')).click();
   await expect(actor.page.locator(sel('board-canvas'))).toBeVisible();
   const name = `e8-${sha}-chance-loss-charge`;
@@ -350,7 +355,7 @@ test('E8 staging: debug chance loss charge remains reachable on mobile', async (
     transformReset: true,
     assertUnclippedHost: true,
     chargeReachability: true,
-    uncoveredFloor: uncoveredFloors['chance-loss-charge'],
+    uncoveredFloor: 18,
   });
   await actor.page.setViewportSize({ width: 390, height: 844 });
   await expect(actor.page.locator(sel('bank-charge'))).toBeVisible();
@@ -358,7 +363,14 @@ test('E8 staging: debug chance loss charge remains reachable on mobile', async (
   const screenshot = pathJoin(evidenceDir, `${name}-390x844.png`);
   await actor.page.screenshot({ path: screenshot, fullPage: false });
   const geometry = JSON.parse(readFileSync(pathJoin(evidenceDir, `${name}-geometry.json`), 'utf8')) as Record<string, unknown>;
-  writeFileSync(pathJoin(evidenceDir, `${name}-metrics.json`), JSON.stringify({ stagingSha: sha, viewport: { width: 390, height: 844 }, geometry }, null, 2) + '\n');
+  const chargeReachability = JSON.parse(readFileSync(pathJoin(evidenceDir, `${name}-charge-reachability.json`), 'utf8')) as unknown;
+  writeFileSync(pathJoin(evidenceDir, `${name}-metrics.json`), JSON.stringify({
+    stagingSha: sha,
+    viewport: { width: 390, height: 844 },
+    screenshot: pathJoin(evidenceDir, `${name}-390x844.png`),
+    geometry,
+    chargeReachability,
+  }, null, 2) + '\n');
 });
 
 test('stage 6 mobile: casino decision keeps its dialog and board in bounds', async ({ actors }) => {
