@@ -1,7 +1,7 @@
 import { reactive } from 'vue';
 import { Type, type Static } from '@sinclair/typebox';
 import { Value } from '@sinclair/typebox/value';
-import { GuestIdSchema, NicknameSchema, RoomSummarySchema, TokenSchema, type RoomSummary } from '@game/protocol';
+import { GuestIdSchema, NicknameSchema, RoomIdSchema, RoomSummarySchema, TokenSchema, type RoomSummary } from '@game/protocol';
 
 /** The guest this browser is logged in as. */
 const GuestSchema = Type.Object(
@@ -21,6 +21,8 @@ export interface SessionState {
 
 export interface SessionStore {
   readonly state: SessionState;
+  /** Valid id from an older stored summary that failed the current schema. */
+  readonly legacyRoomId: string | null;
   setGuest(guest: Guest): void;
   /** Forget the guest and the room (logout, or a rejected token). */
   clearGuest(): void;
@@ -56,11 +58,24 @@ function write(storage: StorageLike, key: string, value: unknown): void {
 export function createSessionStore(storage: StorageLike): SessionStore {
   const guest = read(storage, GUEST_STORAGE_KEY, (v): v is Guest => Value.Check(GuestSchema, v));
   // A room without a guest is meaningless; it can only be left over from a broken write.
-  const room = guest === null ? null : read(storage, ROOM_STORAGE_KEY, (v): v is RoomSummary => Value.Check(RoomSummarySchema, v));
+  let legacyRoomId: string | null = null;
+  let room: RoomSummary | null = null;
+  if (guest !== null) {
+    try {
+      const raw = storage.getItem(ROOM_STORAGE_KEY);
+      if (raw !== null) {
+        const value: unknown = JSON.parse(raw);
+        if (Value.Check(RoomSummarySchema, value)) room = value;
+        else if (typeof value === 'object' && value !== null && 'roomId' in value && Value.Check(RoomIdSchema, value.roomId)) legacyRoomId = value.roomId;
+        else write(storage, ROOM_STORAGE_KEY, null);
+      }
+    } catch { write(storage, ROOM_STORAGE_KEY, null); }
+  }
   const state = reactive<SessionState>({ guest, room });
 
   return {
     state,
+    get legacyRoomId() { return legacyRoomId; },
     setGuest(next) {
       state.guest = next;
       write(storage, GUEST_STORAGE_KEY, next);
@@ -72,10 +87,12 @@ export function createSessionStore(storage: StorageLike): SessionStore {
       write(storage, ROOM_STORAGE_KEY, null);
     },
     setRoom(next) {
+      legacyRoomId = null;
       state.room = next;
       write(storage, ROOM_STORAGE_KEY, next);
     },
     clearRoom() {
+      legacyRoomId = null;
       state.room = null;
       write(storage, ROOM_STORAGE_KEY, null);
     },

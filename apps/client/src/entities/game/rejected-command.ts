@@ -57,12 +57,15 @@ export interface RejectedCommandCopy {
 
 /** Visible rejection copy is client-owned; protocol codes and server messages stay diagnostic only. */
 export function rejectedCommandCopy(message: HudMessage): RejectedCommandCopy {
-  const title = message.commandType
-    ? commandTitle(message.commandType)
+  const commandType = message.commandType && !message.commandType.startsWith('Debug') ? message.commandType as ClientCommandType : undefined;
+  const title = message.commandType?.startsWith('Debug')
+    ? t('debug_panel.badge')
+    : commandType
+    ? commandTitle(commandType)
     : t('command_title.server_error');
-  const reason = (message.commandType
-    ? houseReason(message.code, message.commandType)
-      ?? mortgageReason(message.code, message.commandType)
+  const reason = (commandType
+    ? houseReason(message.code, commandType)
+      ?? mortgageReason(message.code, commandType)
       : houseReason(message.code, 'BuildHouse')
         ?? mortgageReason(message.code, 'Mortgage'))
     ?? otherReason(message.code);

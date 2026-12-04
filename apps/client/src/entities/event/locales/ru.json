@@ -1,0 +1,24 @@
+{
+  "debug_journal": {
+    "actor_prefix": "{actor} (отладка): {action}",
+    "action_fallback": "изменил параметры отладки",
+    "set_dice": "поставил кубики {d1} и {d2} на следующий бросок",
+    "set_casino": "задал результат казино: {result}",
+    "set_chance": "поставил карту шанса «{card}» на следующий розыгрыш",
+    "pause": "поставил ход на паузу",
+    "resume": "снял паузу хода",
+    "move": "переместил фишку на «{cell}»",
+    "give_money": "дал игроку {player} {amount}",
+    "take_money": "забрал у игрока {player} {amount}",
+    "give_asset": "передал игроку {player} актив «{asset}»",
+    "set_houses": "установил {houses} на «{asset}»",
+    "override_dice": "Отладка: использованы заданные кубики {value}",
+    "override_casino": "Отладка: заданный результат казино: {result}",
+    "override_chance": "Отладка: заданная карта шанса: {card}",
+    "casino_win": "выигрыш",
+    "casino_loss": "проигрыш",
+    "pause_ended": "Отладка: пауза завершена ({reason})",
+    "purchase_reason": "покупка",
+    "auction_reason": "аукцион"
+  }
+}

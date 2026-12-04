@@ -9,12 +9,13 @@ import {
   type ChatSendFrame,
   type ClientCommandType,
   type CommandFrame,
+  type DebugCommandFrame,
   type ErrorFrame,
   type HelloFrame,
   type History,
   type ServerFrame,
 } from '@game/protocol';
-import { commandExpectation, type Intent, type IntentRequest } from './intent';
+import { commandExpectation, type ClientIntentRequest } from './intent';
 import { MAX_MESSAGES, type ConnectionState } from './state';
 import type { SocketFactory, SocketLike } from './socket';
 
@@ -69,7 +70,7 @@ export interface Connection {
    * Send an intent: a null-payload type by name, or a type with its protocol
    * payload. Returns false when the view has no target for it or one is already pending.
    */
-  sendCommand(request: IntentRequest): boolean;
+  sendCommand(request: ClientIntentRequest): boolean;
   /**
    * Send `ChatSend` and return its `clientMsgId`, or null when not connected
    * (nothing is sent or kept: chat is never resent automatically).
@@ -103,11 +104,11 @@ export function createConnection(options: ConnectionOptions): Connection {
   /** Revision of the held view, from the frame's checked `revision` field (the view itself is an open object). */
   let heldRevision: Revision | null = null;
 
-  function send(frame: HelloFrame | CommandFrame | ChatSendFrame): void {
+  function send(frame: HelloFrame | CommandFrame | DebugCommandFrame | ChatSendFrame): void {
     socket?.send(JSON.stringify(frame));
   }
 
-  function showMessage(code: string, message: string, commandType?: ClientCommandType): void {
+  function showMessage(code: string, message: string, commandType?: ClientCommandType | DebugCommandFrame['type']): void {
     console.warn('[connection] rejected/error frame:', { code, message, commandType });
     state.messages.push({ id: nextMessageId++, code, message, ...(commandType !== undefined && { commandType }) });
     if (state.messages.length > MAX_MESSAGES) state.messages.splice(0, state.messages.length - MAX_MESSAGES);
@@ -261,25 +262,26 @@ export function createConnection(options: ConnectionOptions): Connection {
     },
     disconnect,
     sendCommand(request) {
-      const intent: Intent = typeof request === 'string' ? { type: request, payload: null } : request;
-      const type: ClientCommandType = intent.type;
+      const intent = typeof request === 'string' ? { type: request, payload: null } : request;
+      const type = intent.type;
       if (state.pending.some((c) => c.type === type)) return false;
       if (state.playerId !== null && state.view?.eliminated.includes(state.playerId)) return false;
       if (type === 'Resign' && (!state.connected || state.view === null || state.playerId === null ||
           !state.view.players.some((p) => p.id === state.playerId) || state.view.eliminated.includes(state.playerId) ||
           !['setup', 'playing'].includes(state.view.phase))) return false;
-      const expected = type === 'Resign'
+      const debugCommand = type.startsWith('Debug');
+      const expected = type === 'Resign' || debugCommand
         ? (heldRevision === null ? null : { kind: 'revision' as const, revision: heldRevision })
         : commandExpectation(state.view, type);
-      if (expected === null) return false;
+      if (expected === null || (debugCommand && commandExpectation(state.view, type) === null)) return false;
       // Intent only: no actor, no outcome. The server sets the actor from the session.
-      const frame: CommandFrame = {
+      const frame = {
         t: 'Command',
         commandId: newCommandId() as CommandId,
         expected,
         ...intent,
-      };
-      state.pending.push(frame);
+      } as CommandFrame | DebugCommandFrame;
+      state.pending.push(frame as CommandFrame);
       if (state.connected) send(frame);
       return true;
     },

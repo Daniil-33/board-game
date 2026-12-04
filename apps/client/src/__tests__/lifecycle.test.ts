@@ -7,6 +7,7 @@ import { GameOverScreen } from '../pages/game-over/index';
 import { CLIENT_KEY, BOARD_MOUNT_KEY, createClient } from '../features/client-session/index';
 import { runtimeApi } from '../shared/api/index';
 import { createLobbyApi } from '../shared/api/index';
+import { createSessionStore } from '../entities/session/index';
 import { canIssue, turnOrder } from '../entities/game/index';
 import { fakeFetch, fakeSockets, fakeStorage, harness, room, storedSession, lobbyView, playingView, setupView, welcome, update, pid } from './helpers';
 
@@ -62,6 +63,12 @@ describe('checked lobby API additions', () => {
 });
 
 describe('invites and creator secrets', () => {
+  it('makes exactly one fail-closed discovery request per client start/page instance', async () => {
+    const h = harness({ route: call => call.path === '/api/health' ? { body: { debugRoomsEnabled: true } } : { body: { rooms: [] } } });
+    h.client.start(); h.client.start(); await flushPromises();
+    expect(h.calls.filter(call => call.path === '/api/health')).toHaveLength(1);
+    expect(h.client.lobby.debugRoomsEnabled).toBe(true);
+  });
   it('creates invites on the client origin with a distinct runtime API host', async () => {
     const { fetchFn, calls } = fakeFetch(() => ({ body: { room: TWO, accessCode: 'abcd', inviteLink: '/?room=r1&code=abcd' } }));
     const api = runtimeApi({ protocol: 'https:', host: 'stage.focusima.space' }, 'https://stage-api.focusima.space');
@@ -76,7 +83,7 @@ describe('invites and creator secrets', () => {
     const h = clientWithFetch(fetchFn, 'http://test/?room=r1&code=abcd&keep=yes#section', {});
     h.client.start();
     expect(h.replaceUrl).toHaveBeenCalledWith('/?keep=yes#section');
-    expect(calls).toHaveLength(0);
+    expect(calls.filter((call) => call.path !== '/api/health')).toHaveLength(0);
     await h.client.login('Alice');
     expect(calls.find((c) => c.path.endsWith('/join'))?.body).toEqual({ accessCode: 'abcd' });
     expect(h.client.session.state.room?.roomId).toBe('r1');
@@ -110,9 +117,9 @@ describe('invites and creator secrets', () => {
     const h = clientWithFetch(fetchFn, 'http://test/?room=invited&code=abcd');
     h.client.start(); await flushPromises();
     expect(h.client.lobby.error).toContain('ACCESS_CODE_INVALID');
-    expect(calls).toHaveLength(1);
-    await h.client.retryInvite(); expect(calls).toHaveLength(2);
-    h.client.dismissInvite(); await h.client.retryInvite(); expect(calls).toHaveLength(2);
+    expect(calls.filter((call) => call.path !== '/api/health')).toHaveLength(1);
+    await h.client.retryInvite(); expect(calls.filter((call) => call.path !== '/api/health')).toHaveLength(2);
+    h.client.dismissInvite(); await h.client.retryInvite(); expect(calls.filter((call) => call.path !== '/api/health')).toHaveLength(2);
     expect(h.client.lobby.inviteRoomId).toBeNull();
   });
 
@@ -205,7 +212,7 @@ describe('lobby availability and recovery', () => {
 describe('roster and room entry lifetime', () => {
   it('coalesces membership events in flight and refreshes names after a failed lookup', async () => {
     const first = deferred<Response>(); let count = 0;
-    const h = clientWithFetch(() => ++count === 1 ? first.promise : Promise.resolve(response({ room: THREE })));
+    const h = clientWithFetch((url) => url === '/api/health' ? Promise.resolve(response({ debugRoomsEnabled: false })) : ++count === 1 ? first.promise : Promise.resolve(response({ room: THREE })));
     h.client.start(); h.sockets.last().open();
     h.sockets.last().receive(welcome(lobbyView(['a', 'b'])));
     h.sockets.last().receive(update(lobbyView(['a', 'b', 'c'], 2), [{ type: 'PlayerAdded', payload: { playerId: 'c' } }]));
@@ -213,6 +220,34 @@ describe('roster and room entry lifetime', () => {
     expect(count).toBe(2); expect(h.client.nameOf('c')).toBe('Carol');
     h.sockets.last().receive(update(lobbyView(['a', 'b'], 3), [{ type: 'PlayerLeftLobby', payload: { playerId: 'c' } }]));
     await flushPromises(); expect(count).toBe(3);
+  });
+
+  it.each(['network', 'server'] as const)('refetches a legacy room summary and retains its pointer across a %s failure', async failure => {
+    const legacy = { ...TWO } as Record<string, unknown>; delete legacy.debug;
+    const stored = { ...storedSession(), 'game.room': JSON.stringify(legacy) };
+    let refetches = 0;
+    const h = harness({ stored, route: call => call.path === '/api/health' ? { body: { debugRoomsEnabled: false } }
+      : call.path === '/api/rooms/r1' ? (++refetches === 1 ? failure === 'network' ? undefined : { status: 503, body: { code: 'ROOM_UNAVAILABLE', message: 'temporarily unavailable' } } : { body: { room: TWO } }) : { body: { rooms: [] } } });
+    h.client.start(); await flushPromises();
+    expect(h.client.session.state.room).toBeNull();
+    expect(h.storage.getItem('game.room')).toBe(JSON.stringify(legacy));
+    h.client.start(); await flushPromises();
+    expect(h.client.session.state.room?.roomId).toBe('r1');
+    expect(h.sockets.sockets).toHaveLength(1);
+  });
+
+  it.each([
+    [404, 'ROOM_UNAVAILABLE'],
+    [403, 'NOT_A_PARTICIPANT'],
+  ] as const)('clears the pointer for unavailable legacy rooms (%s) and drops entries without a valid id', async (status, code) => {
+    const legacy = { ...TWO } as Record<string, unknown>; delete legacy.debug;
+    const h = harness({ stored: { ...storedSession(), 'game.room': JSON.stringify(legacy) }, route: call => call.path === '/api/health' ? { body: {} }
+      : { status, body: { code, message: 'gone' } } });
+    h.client.start(); await flushPromises();
+    expect(h.storage.getItem('game.room')).toBeNull();
+    const noId = createSessionStore(fakeStorage({ ...storedSession(), 'game.room': JSON.stringify({ debug: true }) }));
+    expect(noId.legacyRoomId).toBeNull();
+    expect(noId.state.room).toBeNull();
   });
 
   it('late lookup does not restore a departed room or overwrite re-entry to the same room', async () => {

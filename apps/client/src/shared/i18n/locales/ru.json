@@ -13,6 +13,10 @@
     "reconnecting": "Переподключаемся",
     "settings": "Настройки"
   },
+  "debug_panel": {
+    "badge": "Отладка",
+    "toggle": "Отладка"
+  },
   "board_caption": {
     "order_roll": "{player} бросает кость за порядок ходов",
     "regular_roll": "{player} бросает кости",

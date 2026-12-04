@@ -40,7 +40,9 @@ test('defers game, board, Pixi, sound and dialogs until game entry and requests 
   const publicManifest = await request.get('/.vite/manifest.json');
   expect(publicManifest.status()).toBe(404);
   const app = manifest['index.html']!;
-  const gameKey = app.dynamicImports?.find((key) => !key.includes('game-over'));
+  const gameKey = app.dynamicImports?.find((key) =>
+    !key.includes('game-over') && manifest[key]?.assets?.some((asset) => asset.endsWith('.mp3')),
+  );
   const gameOverKey = app.dynamicImports?.find((key) => key.includes('game-over'));
   expect(gameKey, 'Vite manifest has a dynamic game-screen entry').toBeTruthy();
   expect(gameOverKey, 'Vite manifest has a dynamic game-over dialog entry').toBeTruthy();

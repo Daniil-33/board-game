@@ -13,6 +13,10 @@
     "reconnecting": "Reconnecting",
     "settings": "Settings"
   },
+  "debug_panel": {
+    "badge": "Debug",
+    "toggle": "Debug"
+  },
   "board_caption": {
     "order_roll": "{player} rolls for turn order",
     "regular_roll": "{player} rolls the dice",

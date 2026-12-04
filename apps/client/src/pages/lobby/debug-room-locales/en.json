@@ -1,0 +1,12 @@
+{
+  "debug_fields": {
+    "duration_45s": "45 sec",
+    "duration_2m": "2 min",
+    "duration_5m": "5 min",
+    "duration_10m": "10 min",
+    "capital": "Starting capital",
+    "capital_hint": "Leave empty for the default formula; otherwise use 1,000–1,000,000 in steps of 10.",
+    "capital_invalid": "Enter a whole amount from 1,000 to 1,000,000 in steps of 10.",
+    "duration": "Turn duration"
+  }
+}

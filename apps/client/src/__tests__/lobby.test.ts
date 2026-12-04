@@ -5,6 +5,17 @@ import { fakeFetch, room } from './helpers';
 const ROOM = room([['a', 'Alice']]);
 
 describe('lobby api', () => {
+  it('discovers health once at the caller boundary, fails closed, and posts debug settings only when supplied', async () => {
+    const enabled = fakeFetch(call => call.path === '/api/health' ? { body: { status: 'ok', debugRoomsEnabled: true } }
+      : { body: { room: ROOM } });
+    const api = createLobbyApi(enabled.fetchFn);
+    await expect(api.health()).resolves.toBe(true);
+    await api.createRoom('tok-a', undefined, { startingCapital: null, turnDurationMs: 120000 });
+    expect(enabled.calls[0]?.path).toBe('/api/health');
+    expect(enabled.calls[1]?.body).toEqual({ debug: { startingCapital: null, turnDurationMs: 120000 } });
+    const unavailable = createLobbyApi(fakeFetch(() => ({ body: { status: 'ok' } })).fetchFn);
+    await expect(unavailable.health()).resolves.toBe(false);
+  });
   it('logs a guest in with the nickname and no token', async () => {
     const { fetchFn, calls } = fakeFetch(() => ({ body: { guestId: 'a', token: 'tok-a' } }));
     await expect(createLobbyApi(fetchFn).guestLogin('bob')).resolves.toEqual({ guestId: 'a', token: 'tok-a' });

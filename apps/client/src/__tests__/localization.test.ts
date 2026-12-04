@@ -14,6 +14,12 @@ import russian from '../shared/i18n/locales/ru.json';
 import english from '../shared/i18n/locales/en.json';
 import specialRussian from '../widgets/special-cells/locales/ru.json';
 import specialEnglish from '../widgets/special-cells/locales/en.json';
+import debugRussian from '../widgets/debug-panel/locales/ru.json';
+import debugEnglish from '../widgets/debug-panel/locales/en.json';
+import debugRoomRussian from '../pages/lobby/debug-room-locales/ru.json';
+import debugRoomEnglish from '../pages/lobby/debug-room-locales/en.json';
+import debugEventRussian from '../entities/event/locales/ru.json';
+import debugEventEnglish from '../entities/event/locales/en.json';
 
 const root = resolve(import.meta.dirname, '..');
 function sources(dir: string): string[] {
@@ -74,8 +80,23 @@ describe('localization contracts', () => {
   });
   it('has exact equality between used keys and both locale definitions', () => {
     const used = inventory();
-    expect(difference(used, new Set([...flatten(russian), ...flatten(specialRussian)]))).toEqual({ missing: [], unused: [] });
-    expect(difference(used, new Set([...flatten(english), ...flatten(specialEnglish)]))).toEqual({ missing: [], unused: [] });
+    const russianKeys = new Set([
+      ...flatten(russian), ...flatten(specialRussian), ...flatten(debugRussian), ...flatten(debugRoomRussian),
+      ...flatten(debugEventRussian),
+    ]);
+    const englishKeys = new Set([
+      ...flatten(english), ...flatten(specialEnglish), ...flatten(debugEnglish), ...flatten(debugRoomEnglish),
+      ...flatten(debugEventEnglish),
+    ]);
+    expect(difference(used, russianKeys)).toEqual({ missing: [], unused: [] });
+    expect(difference(used, englishKeys)).toEqual({ missing: [], unused: [] });
+  });
+  it('keeps new lazy locale files key-identical and only badge and toggle in the app locale', () => {
+    expect(flatten(debugRussian).sort()).toEqual(flatten(debugEnglish).sort());
+    expect(flatten(debugRoomRussian).sort()).toEqual(flatten(debugRoomEnglish).sort());
+    expect(flatten(debugEventRussian).sort()).toEqual(flatten(debugEventEnglish).sort());
+    expect(russian.debug_panel).toEqual({ badge: 'Отладка', toggle: 'Отладка' });
+    expect(english.debug_panel).toEqual({ badge: 'Debug', toggle: 'Debug' });
   });
   it('detects both missing and unused key probes', () => {
     expect(difference(new Set(['used']), new Set(['unused']))).toEqual({ missing: ['used'], unused: ['unused'] });

@@ -46,6 +46,39 @@ SHALL load and show the game screen after recovery completes.
 - **AND WHEN** the retry also fails
 - **THEN** the client SHALL show a translated load error with a Reload button that calls `location.reload()`
 
+### Requirement: Legacy room summary refresh
+When a stored room summary fails current schema validation but contains a valid room id, the client SHALL preserve the current-room pointer and refetch the room summary by that id. A refreshed valid summary SHALL restore the room and continue reconnection.
+
+#### Scenario: Legacy room summary lacks current fields
+- **WHEN** a stored room summary fails current schema validation but contains a room id
+- **THEN** the client SHALL retain the current-room pointer and refetch the room summary from the server by that id
+
+#### Scenario: Legacy summary refresh succeeds
+- **WHEN** the refetched room summary passes the current schema
+- **THEN** the client SHALL restore the refreshed room and continue normal reconnection
+
+### Requirement: Unavailable legacy room cleanup
+An unavailable legacy room SHALL use the existing unavailable-room cleanup and clear the stored room pointer.
+
+#### Scenario: Legacy summary refresh reports unavailable room
+- **WHEN** refetching the legacy room returns not-found or not-a-member
+- **THEN** the client SHALL use existing unavailable-room cleanup and clear the stored room pointer
+
+### Requirement: Transient legacy room refresh failure
+A network or server error while refreshing a legacy room SHALL preserve the stored room pointer so a later client start can retry.
+
+#### Scenario: Legacy summary refresh fails transiently
+- **WHEN** refetching the legacy room fails with a network or server error
+- **THEN** the client SHALL retain the stored room pointer
+- **AND** the next client start SHALL retry the refresh
+
+### Requirement: Invalid stored room entry cleanup
+A stored room entry that fails schema validation and has no valid room id SHALL be dropped using existing cleanup behavior.
+
+#### Scenario: Invalid stored entry has no valid room id
+- **WHEN** a stored room entry fails schema validation and contains no valid room id
+- **THEN** the client SHALL drop that invalid entry using existing cleanup behavior
+
 ### Requirement: Lobby
 The client SHALL render every returned room with its availability and members.
 Open joinable rooms SHALL join with one click; locked lobby rooms with seats
@@ -173,7 +206,7 @@ The waiting room SHALL display occupied and empty seats out of six with colored 
 ### Requirement: Game screen code is deferred
 The client SHALL keep game-screen presentation code and dependencies out of
 the initial login, lobby, and waiting-room loads. This includes the board,
-PixiJS, sound engine, game-only widgets, and game dialogs. When the session
+PixiJS, sound engine, game-only widgets, game dialogs, and debug panel. When the session
 enters setup or playing, the client SHALL load these dependencies through the
 async game-screen boundary and show a loading state until the screen is ready.
 
@@ -183,7 +216,7 @@ async game-screen boundary and show a loading state until the screen is ready.
 
 #### Scenario: Async game dependencies
 - **WHEN** login, lobby, or waiting-room is shown
-- **THEN** the browser SHALL NOT download board, PixiJS, sound engine, game-only widgets, or game dialogs
+- **THEN** the browser SHALL NOT download board, PixiJS, sound engine, game-only widgets, game dialogs, or debug panel
 
 #### Scenario: Enter game
 - **WHEN** the server view enters setup or playing
