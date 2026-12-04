@@ -33,6 +33,7 @@ export interface StartServerOptions {
   readonly wrapStore?: ContextOptions['wrapStore'];
   /** Replaces the socket's per-viewer event filter. */
   readonly projectEvents?: ServerDeps['projectEvents'];
+  readonly debugRoomsEnabled?: boolean;
 }
 
 /** A listening server on 127.0.0.1 and a random port, over the harness database and a fake clock. */
@@ -50,6 +51,7 @@ export async function startServer(h: Harness, options: StartServerOptions = {}):
     logger: ctx.logger,
     ...(options.helloTimeoutMs !== undefined ? { helloTimeoutMs: options.helloTimeoutMs } : {}),
     ...(options.projectEvents !== undefined ? { projectEvents: options.projectEvents } : {}),
+    ...(options.debugRoomsEnabled !== undefined ? { debugRoomsEnabled: options.debugRoomsEnabled } : {}),
   });
   await app.listen({ host: '127.0.0.1', port: 0 });
   const { port } = app.server.address() as AddressInfo;

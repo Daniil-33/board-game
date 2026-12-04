@@ -11,6 +11,11 @@ fi
 env=$1
 export GIT_SHA="$2"
 export DEPLOY_ENV="$env"
+if [ "$env" = staging ]; then
+  export DEBUG_ROOMS=1
+else
+  export DEBUG_ROOMS=0
+fi
 root=/srv/agents/game
 file="$root/$env/env"
 cd "$(dirname "$0")/.."
@@ -35,6 +40,8 @@ fail() {
   compose logs --no-color --tail 80 server >&2 || true
   exit 1
 }
+# Validate the exact interpolated environment before changing the running stack.
+compose config >/dev/null || fail config
 BUILDX_NO_DEFAULT_ATTESTATIONS=1 compose build || fail build
 compose up -d --wait --wait-timeout 180 --remove-orphans || fail startup
 python3 deploy/health.py "$env" "$GIT_SHA" || fail 'public health verification'

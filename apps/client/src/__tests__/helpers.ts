@@ -199,6 +199,7 @@ export function room(members: [string, string][], creatorId = members[0]![0], ro
     roomId,
     creatorId,
     status: 'lobby',
+    debug: false,
     locked: false,
     joinable: members.length < 6,
     members: members.map(([guestId, nickname]) => ({ guestId, nickname })),

@@ -71,7 +71,7 @@ describe('game store', () => {
     expect(after.snapshots.at(-1)).toBe(entry.revision);
     expect(after.results).toEqual([{ room_id: gameId, rules_version: CURRENT_RULES_VERSION, winner_id: '__proto__',
       finished_at: new Date(T0 + 5), final_revision: entry.revision, eliminations: ended.eliminations,
-      final_balances: ended.finalBalances, created_at: expect.any(Date) }]);
+      final_balances: ended.finalBalances, debug: false, created_at: expect.any(Date) }]);
     expect(Object.keys(after.results[0]!.final_balances)).toEqual(['a', '__proto__']);
   });
 

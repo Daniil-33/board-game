@@ -194,6 +194,8 @@ export function createGameStore(db: Kysely<Database>): GameStore {
             final_revision: entry.revision,
             eliminations: jsonb(ended.payload.eliminations),
             final_balances: jsonb(ended.payload.finalBalances),
+            // Future statistics readers must filter to debug = false.
+            debug: snapshot.debug !== null,
           }).execute();
         }
         if (options.snapshot !== null) {

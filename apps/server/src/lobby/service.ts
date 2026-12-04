@@ -1,6 +1,6 @@
 import { randomInt } from 'node:crypto';
 import { CURRENT_RULES_VERSION, type CommandId, type GameCommand, type GameState, type Revision } from '@game/game-core';
-import type { CreateRoomResponse, RoomSummary } from '@game/protocol';
+import type { CreateRoomResponse, DebugRoomSettings, RoomSummary } from '@game/protocol';
 import type { Kysely } from 'kysely';
 import type { Guest } from '../auth/guests.js';
 import { newId } from '../auth/tokens.js';
@@ -15,7 +15,7 @@ import type { RoomQueries } from './queries.js';
 export const MAX_ATTEMPTS = 5;
 
 export interface LobbyService {
-  create(guest: Guest, accessCode: string | undefined): Promise<CreateRoomResponse>;
+  create(guest: Guest, accessCode: string | undefined, debug?: DebugRoomSettings): Promise<CreateRoomResponse>;
   list(guest: Guest): Promise<RoomSummary[]>;
   get(guest: Guest, roomId: string): Promise<RoomSummary>;
   join(guest: Guest, roomId: string, accessCode: string | undefined): Promise<RoomSummary>;
@@ -25,6 +25,7 @@ export interface LobbyService {
 
 export interface LobbyDeps {
   readonly gameSeed?: () => number;
+  readonly debugRoomsEnabled?: boolean;
   readonly db: Kysely<Database>;
   readonly manager: RoomManager;
   readonly queries: RoomQueries;
@@ -105,18 +106,19 @@ export function createLobbyService(deps: LobbyDeps): LobbyService {
   }
 
   return {
-    async create(guest, accessCode) {
+    async create(guest, accessCode, debug) {
+      if (debug !== undefined && !(deps.debugRoomsEnabled ?? false)) throw rejection({ code: 'DEBUG_ROOMS_DISABLED', message: 'Debug rooms are disabled' });
       const roomId = newId('r_');
       const accessCodeHash = accessCode === undefined ? null : await hashAccessCode(accessCode);
       await db
         .insertInto('rooms')
-        .values({ id: roomId, creator_id: guest.guestId, status: 'lobby', access_code_hash: accessCodeHash })
+        .values({ id: roomId, creator_id: guest.guestId, status: 'lobby', access_code_hash: accessCodeHash, debug: debug !== undefined })
         .execute();
       try {
         const room = await openRoom(roomId);
         await submitSystem(room, (state) =>
           state.revision === 0
-            ? { type: 'CreateGame', payload: { seed: (deps.gameSeed ?? (() => randomInt(0, 2 ** 32)))(), rulesVersion: CURRENT_RULES_VERSION } }
+            ? { type: 'CreateGame', payload: { seed: (deps.gameSeed ?? (() => randomInt(0, 2 ** 32)))(), rulesVersion: CURRENT_RULES_VERSION, ...(debug ? { debug } : {}) } }
             : null,
         );
         await submitSystem(room, (state) => (isMember(state, guest.guestId) ? null : { type: 'AddPlayer', payload: { playerId: guest.guestId } }));

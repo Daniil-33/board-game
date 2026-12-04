@@ -19,8 +19,8 @@ const enc = (v: unknown) => JSON.stringify(v);
 const isMalformed = (r: { ok: boolean; error?: { code: string } }) => !r.ok && r.error?.code === 'MALFORMED_FRAME';
 
 describe('protocol version and codes', () => {
-  it('PROTOCOL_VERSION is 8', () => {
-    expect(PROTOCOL_VERSION).toBe(8);
+  it('PROTOCOL_VERSION is 9', () => {
+    expect(PROTOCOL_VERSION).toBe(9);
   });
 
   it('lists the seven protocol error codes', () => {
@@ -46,6 +46,22 @@ it('round-trips PayCharge with the required null payload', () => {
     expected: { kind: 'target', target: { kind: 'turn', id: 'turn-3' } }, payload: null };
   expect(decodeClientFrame(enc(frame))).toEqual({ ok: true, frame });
   expect(decodeClientFrame(enc({ ...frame, payload: {} }))).toMatchObject({ ok: false, error: { code: 'MALFORMED_FRAME' } });
+});
+
+it('validates debug command payloads and exact debug event envelopes', () => {
+  const command = { t: 'Command', commandId: 'debug-1', type: 'DebugMoveToken',
+    expected: { kind: 'revision', revision: 1 }, payload: { cell: 4 } };
+  expect(decodeClientFrame(enc(command)).ok).toBe(true);
+  expect(decodeClientFrame(enc({ ...command, payload: { cell: 4, diceSum: 12 } })).ok).toBe(true);
+  expect(isMalformed(decodeClientFrame(enc({ ...command, payload: { cell: 4, diceSum: null } })))).toBe(true);
+  expect(isMalformed(decodeClientFrame(enc({ ...command, payload: { cell: 4, diceSum: 13 } })))).toBe(true);
+  for (const event of [
+    { type: 'DebugActionApplied', payload: { actorId: 'a', action: 'DebugPause', details: null } },
+    { type: 'DebugOverrideUsed', payload: { kind: 'dice', value: [2, 3] } },
+    { type: 'DebugPauseEnded', payload: { reason: 'purchase' } },
+  ]) expect(decodeServerFrame(enc({ t: 'Update', revision: 1, view, events: [event] })).ok).toBe(true);
+  expect(decodeServerFrame(enc({ t: 'Update', revision: 1, view,
+    events: [{ type: 'DebugPauseEnded', payload: { reason: 'unknown' } }] })).ok).toBe(false);
 });
 
 describe('stage 6 command payloads', () => {

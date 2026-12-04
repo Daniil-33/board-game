@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { AUCTION_RESPONSE_MS, CONTINUATION_MS, SETUP_ROLL_DURATION_MS, TURN_DURATION_MS, pendingDeadlines, type CommandId } from '@game/game-core';
+import { AUCTION_RESPONSE_MS, CONTINUATION_MS, CURRENT_RULES_VERSION, SETUP_ROLL_DURATION_MS, TURN_DURATION_MS, pendingDeadlines, type CommandId, type GameCommand } from '@game/game-core';
 import { RETRY_FLOOR_MS } from '../rooms/room.js';
 import { logEntries, seedRoom } from './helpers/db.js';
-import { lobby, nextMove, playingGame, startGame, step, T0, timeoutFor, whenIdle } from './helpers/game.js';
+import { lobby, nextMove, ok, playingGame, startGame, step, T0, timeoutFor, whenIdle } from './helpers/game.js';
 import { record, useHarness } from './helpers/harness.js';
 
 const h = useHarness();
@@ -11,6 +11,48 @@ const timeouts = async (gameId: string) => (await logEntries(h.db, gameId)).filt
 
 // spec: server/timers
 describe('deadline timers', () => {
+  it('omits a debug-paused turn, re-arms on resume, and re-arms purchase after DebugPauseEnded', async () => {
+    const { manager, clock } = h.manager();
+    const gameId = await seedRoom(h.db);
+    const room = await manager.open(gameId);
+    await ok(room, {
+      type: 'CreateGame', commandId: 'debug-create' as CommandId, actor: { kind: 'system' },
+      expected: { kind: 'revision', revision: 0 },
+      payload: { seed: 42, rulesVersion: CURRENT_RULES_VERSION, debug: { startingCapital: null, turnDurationMs: 120000 } },
+    } as GameCommand);
+    await ok(room, { type: 'AddPlayer', commandId: 'debug-player-a' as CommandId, actor: { kind: 'system' },
+      expected: { kind: 'revision', revision: room.state.revision }, payload: { playerId: 'a' } } as GameCommand);
+    await ok(room, { type: 'AddPlayer', commandId: 'debug-player-b' as CommandId, actor: { kind: 'system' },
+      expected: { kind: 'revision', revision: room.state.revision }, payload: { playerId: 'b' } } as GameCommand);
+    await startGame(room);
+    while (room.state.phase === 'setup') await step(room);
+    const actor = room.state.turn!.playerId;
+    let serial = 0;
+    const debug = (type: string, payload: unknown) => {
+      const state = room.state;
+      return room.submit({ type, payload, commandId: `timer-debug-${++serial}` as CommandId,
+        actor: { kind: 'player', id: actor }, expected: { kind: 'revision', revision: state.revision },
+      } as GameCommand);
+    };
+
+    expect((await debug('DebugPause', null)).kind).toBe('accepted');
+    expect(room.state.debug?.pausedRemainingMs).toBeGreaterThan(0);
+    expect(clock.pending).toEqual([]);
+    clock.advance(1000);
+    expect((await debug('DebugResume', null)).kind).toBe('accepted');
+    expect(clock.pending).toEqual(pendingDeadlines(room.state).map((deadline) => deadline.at));
+    expect(clock.pending).toHaveLength(1);
+
+    expect((await debug('DebugPause', null)).kind).toBe('accepted');
+    expect(clock.pending).toEqual([]);
+    const propertyCell = room.state.board!.cells.find((cell) => cell.kind === 'monopoly')!;
+    const opened = await debug('DebugMoveToken', { cell: propertyCell.index });
+    expect(opened).toMatchObject({ kind: 'accepted', events: expect.arrayContaining([expect.objectContaining({ type: 'DebugPauseEnded' })]) });
+    expect(room.state.debug?.pausedRemainingMs).toBeNull();
+    expect(clock.pending).toEqual(pendingDeadlines(room.state).map((deadline) => deadline.at));
+    expect(clock.pending).toHaveLength(1);
+  });
+
   it('arms nothing in the lobby and one timer per pending deadline afterwards', async () => {
     const { manager, clock } = h.manager();
     const gameId = await seedRoom(h.db);

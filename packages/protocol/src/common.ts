@@ -2,7 +2,7 @@ import { Type, type Static } from '@sinclair/typebox';
 import type { CommandId, Expectation, PlayerId, Revision, TargetRef } from '@game/game-core';
 
 /** Wire protocol version carried by `Hello` and `Welcome`. */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 
 /** Upper bound, in UTF-16 code units, on the text of one WebSocket frame. */
 export const MAX_FRAME_LENGTH = 1 << 20;
@@ -83,6 +83,7 @@ export type ProtocolErrorCode = (typeof PROTOCOL_ERROR_CODES)[number];
 
 /** Additional error codes used by the HTTP lobby. */
 export const LOBBY_ERROR_CODES = [
+  'DEBUG_ROOMS_DISABLED',
   'NOT_ROOM_CREATOR',
   'INVALID_REQUEST',
   /** The room is locked and the request carried no access code. */

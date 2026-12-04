@@ -47,6 +47,28 @@ describe('service process', () => {
     expect(proc.lines().join('\n')).toContain('DATABASE_URL');
   }, 30_000);
 
+  it('refuses production debug rooms before opening the database', async () => {
+    const proc = run({ DATABASE_URL: 'postgres://unreachable', DEPLOY_ENV: 'production', NODE_ENV: 'production', DEBUG_ROOMS: '1' });
+    expect(await proc.exit).toBe(1);
+    expect(proc.lines().join('\n')).toContain('DEBUG_ROOMS=1 is forbidden when DEPLOY_ENV=production');
+    expect(proc.lines().join('\n')).not.toContain('database migrated');
+    expect(proc.lines().join('\n')).not.toContain('server listening');
+  }, 30_000);
+
+  it('starts on staging with debug rooms enabled, even with NODE_ENV=production', async () => {
+    const test = await createTestDatabase({ migrate: false });
+    try {
+      const proc = run({ DATABASE_URL: test.url, PORT: '0', NODE_ENV: 'production', DEPLOY_ENV: 'staging', DEBUG_ROOMS: '1' });
+      const listening = JSON.parse(await proc.waitFor(/server listening/)) as { address: string };
+      const health = await fetch(`${listening.address}/api/health`);
+      expect(await health.json()).toMatchObject({ status: 'ok', debugRoomsEnabled: true });
+      proc.kill('SIGTERM');
+      expect(await proc.exit).toBe(0);
+    } finally {
+      await test.drop();
+    }
+  }, 30_000);
+
   it.each(['production', 'development', ''])('refuses explicit test entropy before DB access in mode %s', async (mode) => {
     const proc = run({ NODE_ENV: mode, E2E_TEST_SEED: '', DATABASE_URL: 'postgres://unreachable', PORT: '0' });
     expect(await proc.exit).toBe(1);
@@ -73,7 +95,7 @@ describe('service process', () => {
       expect(proc.lines().findIndex((line) => line.includes('database migrated'))).toBeLessThan(proc.lines().findIndex((line) => line.includes('server listening')));
       const health = await fetch(`${listening.address}/api/health`);
       expect(health.status).toBe(200);
-      expect(await health.json()).toEqual({ status: 'ok', sha: sha ?? 'unknown' });
+      expect(await health.json()).toEqual({ status: 'ok', sha: sha ?? 'unknown', debugRoomsEnabled: false });
       expect((await fetch(`${listening.address}/api/rooms`)).status).toBe(401);
       proc.kill('SIGTERM');
       expect(await proc.exit).toBe(0);

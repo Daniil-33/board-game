@@ -19,6 +19,7 @@ export interface RoomsTable {
   status: RoomStatus;
   /** `scrypt$...` hash of the access code; null for an open room. */
   access_code_hash: ColumnType<string | null, string | null | undefined, string | null>;
+  debug: ColumnType<boolean, boolean | undefined, boolean>;
   created_at: CreatedAt;
 }
 
@@ -53,6 +54,8 @@ export interface GameResultsTable {
   final_revision: number;
   eliminations: readonly Elimination[];
   final_balances: Readonly<Record<PlayerId, Money>>;
+  /** Future statistics readers must filter to `debug = false`. */
+  debug: ColumnType<boolean, boolean | undefined, boolean>;
   created_at: CreatedAt;
 }
 

@@ -44,6 +44,7 @@ export const RoomSummarySchema = Type.Object(
     roomId: RoomIdSchema,
     creatorId: GuestIdSchema,
     status: RoomStatusSchema,
+    debug: Type.Boolean(),
     locked: Type.Boolean({ description: 'The room has an access code; joining requires it.' }),
     joinable: Type.Boolean({
       description: 'Open to anyone now: status lobby, no access code and a free seat.',
@@ -84,8 +85,13 @@ export type GuestLoginResponse = Static<typeof GuestLoginResponseSchema>;
 
 // ---- Create / list / get / join / leave / start ----------------------------
 
+export const DebugRoomSettingsSchema = Type.Object({
+  startingCapital: Type.Union([Type.Integer({ minimum: 1000, maximum: 1000000, multipleOf: 10 }), Type.Null()]),
+  turnDurationMs: Type.Union([Type.Literal(45000), Type.Literal(120000), Type.Literal(300000), Type.Literal(600000)]),
+}, closed);
+export type DebugRoomSettings = Static<typeof DebugRoomSettingsSchema>;
 /** Create room: authenticated. Without `accessCode` the room is open. */
-export const CreateRoomRequestSchema = Type.Object({ accessCode: Type.Optional(AccessCodeSchema) }, closed);
+export const CreateRoomRequestSchema = Type.Object({ accessCode: Type.Optional(AccessCodeSchema), debug: Type.Optional(DebugRoomSettingsSchema) }, closed);
 export type CreateRoomRequest = Static<typeof CreateRoomRequestSchema>;
 
 /**

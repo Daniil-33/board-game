@@ -27,6 +27,8 @@ services:
       HOST: 0.0.0.0
       PORT: 8787
       DATABASE_URL: postgres://game:${POSTGRES_PASSWORD:?required}@db:5432/game
+      DEBUG_ROOMS: ${DEBUG_ROOMS:-0}
+      DEPLOY_ENV: ${DEPLOY_ENV:-}
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?required}
     networks:
       internal:

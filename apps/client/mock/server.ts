@@ -13,6 +13,7 @@ import {
   normalizeNickname,
   type AckFrame,
   type ChatMessage,
+  type ClientCommandType,
   type ErrorBody,
   type HistoryEntry,
   type RoomSummary,
@@ -215,7 +216,12 @@ export class MockServer {
     const known = room.acks.get(frame.commandId);
     if (known !== undefined) return peer.send(known);
 
-    const result = room.game.command(playerId, frame.type, frame.expected, this.options.timers.now(), frame.payload);
+    if (frame.type.startsWith('Debug')) {
+      return peer.send({ t: 'Ack', commandId: frame.commandId, outcome: 'rejected', revision: room.game.revision,
+        error: { code: 'NOT_DEBUG_ROOM', message: 'This is not a debug room' } });
+    }
+
+    const result = room.game.command(playerId, frame.type as ClientCommandType, frame.expected, this.options.timers.now(), frame.payload);
     const ack: AckFrame = result.ok
       ? { t: 'Ack', commandId: frame.commandId, outcome: 'accepted', revision: room.game.revision }
       : { t: 'Ack', commandId: frame.commandId, outcome: 'rejected', revision: room.game.revision, error: result.error };
@@ -343,5 +349,5 @@ export class MockServer {
 
 function summaryOf(room: Room): RoomSummary {
   const { roomId, creatorId, status, members } = JSON.parse(JSON.stringify(room.summary)) as Room['summary'];
-  return { roomId, creatorId, status, locked: room.accessCode !== undefined, joinable: room.accessCode === undefined && status === 'lobby' && members.length < 6, members };
+  return { roomId, creatorId, status, debug: false, locked: room.accessCode !== undefined, joinable: room.accessCode === undefined && status === 'lobby' && members.length < 6, members };
 }
