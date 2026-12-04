@@ -37,7 +37,7 @@ describe('debug room server switch', () => {
     socket.close();
   });
 
-  it('enabled server leaves ordinary-room debug rejection to core as NOT_DEBUG_ROOM', async () => {
+  it('enabled server rejects ordinary-room debug commands with NOT_DEBUG_ROOM', async () => {
     const server = await startServer(h, { debugRoomsEnabled: true });
     const guest = await login(server, 'ordinary');
     const roomId = await createRoom(server, guest);
@@ -135,6 +135,7 @@ describe('debug room server switch', () => {
     const resumeGuest = guests.find((guest) => guest.guestId === resumable.state.turn!.playerId)!;
     const resumeSocket = await connect(restarted, resumeGuest, roomId).then(({ socket }) => socket);
     expect(resumable.state.debug?.pausedRemainingMs).toBe(remaining);
+    expect(pendingDeadlines(resumable.state)).toEqual([]);
     resumeSocket.send({ t: 'Command', commandId: 'resume-after-recovery', type: 'DebugResume',
       expected: { kind: 'revision', revision: resumable.state.revision }, payload: null });
     expect(await resumeSocket.nextOf('Ack')).toMatchObject({ outcome: 'accepted' });
