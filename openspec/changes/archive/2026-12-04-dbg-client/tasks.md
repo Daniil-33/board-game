@@ -18,8 +18,8 @@
 ## 4. Journal and integration verification
 
 - [x] 4.1 Add Russian actor/action/override/pause event formatting; verify all three debug event types and override-on-use timing in journal tests. Implements `client/debug-mode` §Debug journal entries and `client/game-screen` §Debug event journal.
-- [ ] 4.2 Run `pnpm build`, `pnpm test`, client lint, and `openspec validate --all --strict`; record each result and the bundle comparison against the handoff's TL bundle method.
-- [ ] 4.3 Run the local `DEBUG_ROOMS=1` smoke check at 1440x900 and 390x844; record evidence of no desktop page scroll and a usable mobile bottom sheet.
+- [x] 4.2 Run `pnpm build`, `pnpm test`, client lint, and `openspec validate --all --strict`; record each result and the bundle comparison against the handoff's TL bundle method.
+- [x] 4.3 Run the local `DEBUG_ROOMS=1` smoke check at 1440x900 and 390x844; record evidence of no desktop page scroll and a usable mobile bottom sheet.
 
 ## Workflow follow-up
 

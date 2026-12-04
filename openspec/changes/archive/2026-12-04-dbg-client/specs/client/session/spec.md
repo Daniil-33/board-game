@@ -27,26 +27,8 @@ The client SHALL keep game-screen presentation code and dependencies out of the 
 - **AND WHEN** the retry also fails
 - **THEN** the client SHALL show a translated load error with a Reload button that calls `location.reload()`
 
-### Requirement: Identity survives a reload
-On start the client SHALL read the stored guest from `localStorage`. With a stored guest it SHALL skip the login screen and use the stored token for every lobby request and `Hello`. With a stored room id it SHALL reconnect to that room. If the recovered server view is in setup or playing, the client SHALL load and show the game screen after recovery completes. If a stored room summary fails validation against the current protocol schema, the client SHALL refetch that room summary by id and preserve the stored current-room pointer while refresh is pending or recoverable.
-
-#### Scenario: Reload in the lobby
-- **WHEN** a logged-in guest reloads the page
-- **THEN** the lobby SHALL be shown without a new guest login request
-
-#### Scenario: Token rejected
-- **WHEN** a lobby request or the socket answers `UNAUTHENTICATED`
-- **THEN** the client SHALL clear the stored guest and show the login screen
-
-#### Scenario: Reload directly into an active game
-- **WHEN** a guest with a stored room reloads the game's direct URL and the server restores a setup or playing view
-- **THEN** the client SHALL load and show the game screen with the recovered view
-
-#### Scenario: Game screen chunk is unavailable after a redeploy
-- **WHEN** loading the async game or game-over screen chunk fails
-- **THEN** the client SHALL retry the import once
-- **AND WHEN** the retry also fails
-- **THEN** the client SHALL show a translated load error with a Reload button that calls `location.reload()`
+### Requirement: Legacy room summary refresh
+When a stored room summary fails current schema validation but contains a valid room id, the client SHALL preserve the current-room pointer and refetch the room summary by that id. A refreshed valid summary SHALL restore the room and continue reconnection.
 
 #### Scenario: Legacy room summary lacks current fields
 - **WHEN** a stored room summary fails current schema validation but contains a room id
@@ -56,14 +38,23 @@ On start the client SHALL read the stored guest from `localStorage`. With a stor
 - **WHEN** the refetched room summary passes the current schema
 - **THEN** the client SHALL restore the refreshed room and continue normal reconnection
 
+### Requirement: Unavailable legacy room cleanup
+An unavailable legacy room SHALL use the existing unavailable-room cleanup and clear the stored room pointer.
+
 #### Scenario: Legacy summary refresh reports unavailable room
 - **WHEN** refetching the legacy room returns not-found or not-a-member
 - **THEN** the client SHALL use existing unavailable-room cleanup and clear the stored room pointer
+
+### Requirement: Transient legacy room refresh failure
+A network or server error while refreshing a legacy room SHALL preserve the stored room pointer so a later client start can retry.
 
 #### Scenario: Legacy summary refresh fails transiently
 - **WHEN** refetching the legacy room fails with a network or server error
 - **THEN** the client SHALL retain the stored room pointer
 - **AND** the next client start SHALL retry the refresh
+
+### Requirement: Invalid stored room entry cleanup
+A stored room entry that fails schema validation and has no valid room id SHALL be dropped using existing cleanup behavior.
 
 #### Scenario: Invalid stored entry has no valid room id
 - **WHEN** a stored room entry fails schema validation and contains no valid room id

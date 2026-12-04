@@ -1,10 +1,9 @@
-# Spec Delta
+# client/debug-mode Specification
 
 ## Purpose
-
 Lets members discover and operate debug rooms through the browser while keeping debug behavior absent from ordinary rooms and servers that have disabled it.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Debug discovery and room creation
 The client SHALL issue exactly one `/api/health` discovery request per page load and use `debugRoomsEnabled` to gate all debug UI, failing closed when absent, invalid, or unavailable. Ordinary rooms SHALL cause no additional debug requests, including from the game screen. In an enabled server, room creation SHALL allow a debug toggle, validated starting capital, and one of the accepted turn durations, and SHALL send the protocol debug settings.
@@ -47,13 +46,30 @@ The event feed SHALL render `DebugActionApplied`, `DebugOverrideUsed`, and `Debu
 - **WHEN** debug action and override-use events arrive
 - **THEN** the feed SHALL identify them as debug events and describe their action or used value in Russian
 
-### Requirement: Lazy debug UI
-Only the health discovery call, the “Отладка” badge, and the lobby debug toggle may exist in initial-route chunks. The lobby capital/duration fieldset SHALL be loaded lazily only when discovery is true and the toggle is on. The debug panel, its forms, and rejection-reason table SHALL be in a lazy chunk below the async game-screen boundary. The game layout SHALL fit the debug panel at desktop 1440x900 without page scroll; mobile 390x844 SHALL open it as a bottom sheet from mobile navigation with scrolling contained to its inner card and an unclipped host.
+### Requirement: Initial route debug bundle boundary
+Initial-route chunks SHALL contain only the health discovery call, the “Отладка” badge, and the lobby debug toggle from the debug feature.
 
 #### Scenario: Ordinary initial route bundle
 - **WHEN** login, lobby, or waiting room is loaded
 - **THEN** the panel, forms, and rejection-reason table SHALL not be downloaded, while initial chunks contain only the allowed discovery call, badge, and toggle
 - **AND** a bundle table SHALL report the exact gzip delta for each initial-route chunk against commit `5146b49`, with one-line justification for each non-zero delta
+
+### Requirement: Lazy lobby debug settings
+The lobby capital and duration fieldset SHALL load lazily only when discovery is true and the debug toggle is on.
+
+#### Scenario: Lobby debug settings loading
+- **WHEN** discovery is false or the debug toggle is off
+- **THEN** the capital and duration fieldset SHALL not be downloaded
+
+### Requirement: Lazy game debug panel
+The debug panel, its forms, and rejection-reason table SHALL be in a lazy chunk below the async game-screen boundary.
+
+#### Scenario: Ordinary game screen
+- **WHEN** a game screen opens for an ordinary room
+- **THEN** the debug panel chunk SHALL not load
+
+### Requirement: Responsive debug panel
+The game layout SHALL fit the debug panel at desktop 1440x900 without page scroll. On mobile 390x844, it SHALL open as a bottom sheet from mobile navigation with scrolling contained to its inner card and an unclipped host.
 
 #### Scenario: Responsive debug panel
 - **WHEN** a debug room is open at 1440x900 or 390x844
