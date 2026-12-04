@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { StateView } from '@game/game-core';
 import { t } from '../../shared/i18n/index';
+import { debugRejectionReason } from './rejection-reason';
 
 function chanceLabel(card: string): string {
   switch (card) {
@@ -45,6 +46,6 @@ const reasons = computed(() => props.messages
       v-for="(reason, index) in reasons"
       :key="`${reason.code}-${index}`"
       :data-testid="`debug-rejection-${reason.code}-${index}`"
-    >{{ reason.message }}</li>
+    >{{ debugRejectionReason(reason.code) }}</li>
   </ul>
 </template>

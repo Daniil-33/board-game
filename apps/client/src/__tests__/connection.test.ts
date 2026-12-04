@@ -3,6 +3,8 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeClientFrame, type ServerFrame } from '@game/protocol';
 import { RECONNECT_DELAYS_MS } from '../shared/api/index';
+import type { ClientIntentRequest } from '../shared/api/index';
+import { rejectedCommandCopy } from '../entities/game/rejected-command';
 import { GUEST, harness, lobbyView, playingView, room, setupView, storedSession, update, welcome, type Harness } from './helpers';
 
 const ROOM = room([['a', 'Alice'], ['b', 'Bob']]);
@@ -115,6 +117,39 @@ describe('updates', () => {
 });
 
 describe('intents only', () => {
+  it('serializes every debug action with the held revision expectation', () => {
+    const h = joined();
+    const rawActions = [
+      { type: 'DebugSetDice', payload: { d1: 3, d2: 4 } },
+      { type: 'DebugSetCasino', payload: { result: 'win' } },
+      { type: 'DebugSetChance', payload: { card: 'gain-5' } },
+      { type: 'DebugPause', payload: null },
+      { type: 'DebugResume', payload: null },
+      { type: 'DebugMoveToken', payload: { cell: 4 } },
+      { type: 'DebugAdjustMoney', payload: { playerId: 'b', delta: 500 } },
+      { type: 'DebugGiveAsset', payload: { assetId: 'energy-asset', playerId: 'b' } },
+      { type: 'DebugSetHouses', payload: { assetId: 'street-asset', count: 3 } },
+    ];
+    const actions = rawActions as unknown as ClientIntentRequest[];
+    for (const action of actions) expect(h.client.connection.sendCommand(action)).toBe(true);
+    const frames = h.sockets.last().sent.slice(1);
+    expect(frames).toHaveLength(9);
+    for (const [index, frame] of frames.entries()) {
+      expect(frame).toMatchObject({ t: 'Command', commandId: `c${index + 1}`, expected: { kind: 'revision', revision: 20 } });
+      expect(decodeClientFrame(JSON.stringify(frame)).ok).toBe(true);
+    }
+    expect(frames).toEqual(rawActions.map((action, index) => ({
+      t: 'Command',
+      commandId: `c${index + 1}`,
+      expected: { kind: 'revision', revision: 20 },
+      ...action,
+    })));
+    expect(frames.filter(frame => frame.t === 'Command').map(frame => frame.type)).toEqual([
+      'DebugSetDice', 'DebugSetCasino', 'DebugSetChance', 'DebugPause', 'DebugResume',
+      'DebugMoveToken', 'DebugAdjustMoney', 'DebugGiveAsset', 'DebugSetHouses',
+    ]);
+  });
+
   it('RollDice names the turn from the view and passes the protocol decoder', () => {
     const h = joined();
     expect(h.client.connection.sendCommand('RollDice')).toBe(true);
@@ -166,6 +201,17 @@ describe('intents only', () => {
 });
 
 describe('acknowledgements', () => {
+  it('clears a rejected debug command and presents a translated revision reason', () => {
+    const h = joined();
+    h.client.connection.sendCommand({ type: 'DebugSetDice', payload: { d1: 3, d2: 4 } });
+    h.sockets.last().receive(rejected('c1', 'REVISION_MISMATCH', 'private stale revision detail'));
+    expect(h.client.game.pending).toEqual([]);
+    expect(rejectedCommandCopy(h.client.game.messages[0]!)).toEqual({
+      title: 'Отладка', reason: 'Состояние партии изменилось. Повторите действие.',
+    });
+    expect(rejectedCommandCopy(h.client.game.messages[0]!).reason).not.toContain('private stale revision detail');
+  });
+
   it('a rejected Ack clears the pending command and shows code and message', () => {
     const h = joined();
     h.client.connection.sendCommand('RollDice');

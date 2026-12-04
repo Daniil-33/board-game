@@ -19,9 +19,17 @@ const needsDiceSum = computed(() => {
   const asset = selected.value?.asset;
   if (selected.value?.kind !== 'energy' || asset == null || props.me == null) return false;
   const owner = props.view.owners[asset.assetId];
-  return owner !== undefined && owner !== props.me && !props.view.eliminated.includes(owner);
+  return owner !== undefined && owner !== props.me && !props.view.eliminated.includes(owner)
+    && !props.view.mortgages?.[asset.assetId];
+});
+const actionReason = computed(() => {
+  if (needsDiceSum.value && (!Number.isInteger(diceSum.value) || diceSum.value < 2 || diceSum.value > 12)) {
+    return t('debug_panel.reason_invalid_dice_sum');
+  }
+  return props.disabledReason('DebugMoveToken');
 });
 function move(): void {
+  if (actionReason.value !== '') return;
   const payload = {
     cell: Number(cell.value),
     ...(needsDiceSum.value ? { diceSum: Number(diceSum.value) } : {}),
@@ -48,10 +56,11 @@ function move(): void {
       {{ t('debug_panel.dice_sum') }}
       <input v-model.number="diceSum" type="number" min="2" max="12" data-testid="debug-dice-sum" />
     </label>
+    <p v-if="needsDiceSum && actionReason" class="debug-input-reason" role="status">{{ actionReason }}</p>
     <button
       :data-testid="`debug-move-token-${cell}`"
-      :disabled="disabledReason('DebugMoveToken') !== '' || needsDiceSum && (diceSum < 2 || diceSum > 12)"
-      :title="disabledReason('DebugMoveToken') || undefined"
+      :disabled="actionReason !== ''"
+      :title="actionReason || undefined"
       @click="move"
     >{{ t('debug_panel.move_button') }}</button>
   </fieldset>

@@ -269,10 +269,11 @@ export function createConnection(options: ConnectionOptions): Connection {
       if (type === 'Resign' && (!state.connected || state.view === null || state.playerId === null ||
           !state.view.players.some((p) => p.id === state.playerId) || state.view.eliminated.includes(state.playerId) ||
           !['setup', 'playing'].includes(state.view.phase))) return false;
-      const expected = type === 'Resign'
+      const debugCommand = type.startsWith('Debug');
+      const expected = type === 'Resign' || debugCommand
         ? (heldRevision === null ? null : { kind: 'revision' as const, revision: heldRevision })
         : commandExpectation(state.view, type);
-      if (expected === null) return false;
+      if (expected === null || (debugCommand && commandExpectation(state.view, type) === null)) return false;
       // Intent only: no actor, no outcome. The server sets the actor from the session.
       const frame = {
         t: 'Command',

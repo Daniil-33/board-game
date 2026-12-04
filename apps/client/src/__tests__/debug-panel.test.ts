@@ -98,12 +98,60 @@ describe('debug panel command payload', () => {
         me: 'a',
         connected: true,
         pending: [],
-        messages: [{ commandType: 'DebugSetDice', code: 'INVALID_DEBUG_VALUE', message: 'Invalid dice' }],
+        messages: [{ commandType: 'DebugSetDice', code: 'INVALID_PAYLOAD', message: 'private server detail' }],
         nameOf: (id: string) => id,
       },
     });
     expect(wrapper.get('[data-testid="debug-pending-overrides"]').text()).toContain('2 + 5');
-    expect(wrapper.get('[data-testid="debug-rejection-reasons"]').text()).toContain('Invalid dice');
+    expect(wrapper.get('[data-testid="debug-rejection-reasons"]').text()).toContain('Некорректные данные действия.');
+    expect(wrapper.get('[data-testid="debug-rejection-reasons"]').text()).not.toContain('private server detail');
+    wrapper.unmount();
+  });
+
+  it('disables invalid dice and dice sums with translated reasons', async () => {
+    const wrapper = mount(DebugPanel, { props: {
+      view: { ...view('energy', 'b'), debug: { diceOverride: null, casinoOverride: null, chanceOverride: null, pausedRemainingMs: null } } as StateView,
+      me: 'a', connected: true, pending: [], messages: [], nameOf: (id: string) => id,
+    } });
+    await wrapper.get('[data-testid="debug-die-1"]').setValue('7');
+    expect(wrapper.get('[data-testid="debug-set-dice"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[data-testid="debug-set-dice"]').attributes('title')).toContain('целыми числами от 1 до 6');
+    await wrapper.get('[data-testid="debug-cell"]').setValue('12');
+    await wrapper.get('[data-testid="debug-dice-sum"]').setValue('1.5');
+    expect(wrapper.get('[data-testid="debug-move-token-12"]').attributes('disabled')).toBeDefined();
+    expect(wrapper.get('[data-testid="debug-move-token-12"]').attributes('title')).toContain('целым числом от 2 до 12');
+    wrapper.unmount();
+  });
+
+  it('validates each money amount and keeps a separate amount per player', async () => {
+    const wrapper = mount(DebugPanel, { props: {
+      view: view('chance'), me: 'a', connected: true, pending: [], messages: [], nameOf: (id: string) => id,
+    } });
+    for (const invalid of ['0', '-10', '11', '1.5']) {
+      await wrapper.get('[data-testid="debug-money-amount-a"]').setValue(invalid);
+      expect(wrapper.get('[data-testid="debug-money-give-a"]').attributes('disabled')).toBeDefined();
+      expect(wrapper.get('[data-testid="debug-money-give-a"]').attributes('title')).toContain('положительную сумму, кратную 10');
+    }
+    await wrapper.get('[data-testid="debug-money-amount-a"]').setValue('120');
+    await wrapper.get('[data-testid="debug-money-amount-b"]').setValue('230');
+    expect((wrapper.get('[data-testid="debug-money-amount-a"]').element as HTMLInputElement).value).toBe('120');
+    expect((wrapper.get('[data-testid="debug-money-amount-b"]').element as HTMLInputElement).value).toBe('230');
+    await wrapper.get('[data-testid="debug-money-give-a"]').trigger('click');
+    await wrapper.get('[data-testid="debug-money-give-b"]').trigger('click');
+    const payloads = wrapper.emitted('command')?.map(([command]) => (command as { payload: { delta: number } }).payload.delta);
+    expect(payloads).toEqual([120, 230]);
+    wrapper.unmount();
+  });
+
+  it('does not request diceSum for a mortgaged energy asset', async () => {
+    const state = { ...view('energy', 'b'), mortgages: { 'energy-asset': {} } } as unknown as StateView;
+    const wrapper = mount(DebugPanel, { props: {
+      view: state, me: 'a', connected: true, pending: [], messages: [], nameOf: (id: string) => id,
+    } });
+    await wrapper.get('[data-testid="debug-cell"]').setValue('12');
+    expect(wrapper.find('[data-testid="debug-dice-sum"]').exists()).toBe(false);
+    await wrapper.get('[data-testid="debug-move-token-12"]').trigger('click');
+    expect(wrapper.emitted('command')?.[0]?.[0]).toEqual({ type: 'DebugMoveToken', payload: { cell: 12 } });
     wrapper.unmount();
   });
 });

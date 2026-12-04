@@ -44,6 +44,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         app: fileURLToPath(new URL('./index.html', import.meta.url)),
+        gameScreen: fileURLToPath(new URL('./src/pages/game/index.ts', import.meta.url)),
       },
       preserveEntrySignatures: 'exports-only',
       plugins: [{

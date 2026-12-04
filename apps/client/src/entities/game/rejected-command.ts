@@ -59,7 +59,7 @@ export interface RejectedCommandCopy {
 export function rejectedCommandCopy(message: HudMessage): RejectedCommandCopy {
   const commandType = message.commandType && !message.commandType.startsWith('Debug') ? message.commandType as ClientCommandType : undefined;
   const title = message.commandType?.startsWith('Debug')
-    ? 'Отладка'
+    ? t('debug_panel.badge')
     : commandType
     ? commandTitle(commandType)
     : t('command_title.server_error');

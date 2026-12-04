@@ -273,6 +273,23 @@ describe('game presentation', () => {
 });
 
 describe('journal and feedback', () => {
+  it('marks debug journal rows with the documented data-debug hook', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+    vi.stubGlobal('requestAnimationFrame', () => 1);
+    vi.stubGlobal('cancelAnimationFrame', () => {});
+    const item = {
+      kind: 'event' as const,
+      key: 'debug-1',
+      at: 1,
+      event: { type: 'DebugActionApplied', payload: { actorId: pid('a'), action: 'DebugPause', details: {} } },
+    } as JournalItem;
+    const wrapper = mount(EventFeed, { props: { items: [item], generation: 1, visible: true, nameOf, assetOf: nameOf } });
+    await flushPromises();
+    expect(wrapper.get('[data-testid="journal-entry"]').attributes('data-debug')).toBe('debug-journal-entry');
+    wrapper.unmount();
+    vi.unstubAllGlobals();
+  });
+
   it('keeps bottom-following through a delayed scroll event and viewport resize', async () => {
     let observerCallback: ResizeObserverCallback | undefined;
     class ResizeObserverStub {

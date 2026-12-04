@@ -46,6 +46,19 @@ describe('rejected command copy', () => {
     expect(row.text()).not.toContain(rejection.message);
   });
 
+  it('localizes a debug revision rejection in the HUD without exposing server diagnostics', () => {
+    const rejection = message({
+      commandType: 'DebugSetDice' as ClientCommandType,
+      code: 'REVISION_MISMATCH',
+      message: 'private server revision detail',
+    });
+    const wrapper = mount(HudStatus, { props: { fatal: null, connected: true, problem: null, messages: [rejection] } });
+    const row = wrapper.get('[data-testid="message"]');
+    expect(row.text()).toContain('Отладка — Состояние партии изменилось. Повторите действие.');
+    expect(row.text()).not.toContain(rejection.message);
+    wrapper.unmount();
+  });
+
   it('uses the required server error title and mapped reason for commandless Error frames', () => {
     const failure = serverMessage('MALFORMED_FRAME', 'private server detail');
     expect(rejectedCommandCopy(failure)).toEqual({ title: 'Ошибка сервера', reason: 'Некорректная команда.' });
@@ -86,6 +99,7 @@ describe('rejected command copy', () => {
         title: "Can't build a house",
         reason: 'You have already built a house this turn.',
       });
+      expect(rejectedCommandCopy(message({ commandType: 'DebugSetDice' as ClientCommandType })).title).toBe('Debug');
       expect(rejectedCommandCopy(serverMessage('MALFORMED_FRAME'))).toEqual({
         title: 'Server error', reason: 'Invalid command.',
       });

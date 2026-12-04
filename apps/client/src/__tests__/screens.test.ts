@@ -475,6 +475,7 @@ describe('App screen selection', () => {
     };
     h.sockets.last().receive(welcome(state));
     await flushPromises();
+    expect(wrapper.get('[data-testid="game-tab-debug"]').text()).toContain('Отладка');
     await wrapper.get('[data-testid="game-tab-debug"]').trigger('mousedown', {
       button: 0,
       ctrlKey: false,

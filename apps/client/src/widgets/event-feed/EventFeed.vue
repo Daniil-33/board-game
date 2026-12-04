@@ -81,7 +81,13 @@ onBeforeUnmount(() => {
     <h2>{{ t('game_layout.journal') }}</h2>
     <ol ref="list" class="journal-list" tabindex="0" :aria-label="t('game_layout.journal')"
       data-testid="journal-list" @scroll="updateScroll">
-      <li v-for="row in rows" :key="row.key" data-testid="journal-entry" :data-kind="row.kind" :data-debug="row.debug || undefined" :data-testid-debug="row.debug ? 'debug-journal-entry' : undefined">
+      <li
+        v-for="row in rows"
+        :key="row.key"
+        data-testid="journal-entry"
+        :data-kind="row.kind"
+        :data-debug="row.debug ? 'debug-journal-entry' : undefined"
+      >
         <span class="journal-icon" aria-hidden="true">{{ row.icon }}</span>
         <div>
           <strong v-if="row.author">{{ row.author }}</strong>

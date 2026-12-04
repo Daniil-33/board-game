@@ -10,7 +10,7 @@ const tabs = computed(() => [
   { value: 'assets', title: t('game_layout.assets_tab'), icon: '▣' },
   { value: 'journal', title: t('game_layout.journal'), icon: '☰' },
   { value: 'more', title: t('game_layout.more'), icon: '⋯' },
-  ...(props.debug ? [{ value: 'debug', title: 'Отладка', icon: '⚙' }] : []),
+  ...(props.debug ? [{ value: 'debug', title: t('debug_panel.badge'), icon: '⚙' }] : []),
 ]);
 </script>
 
