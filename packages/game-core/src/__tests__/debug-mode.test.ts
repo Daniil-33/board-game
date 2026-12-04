@@ -236,6 +236,16 @@ describe('debug core',()=>{
     }
   });
 
+  it.each(Array.from({length:11},(_,index)=>index+2))('uses diceSum %i for debug energy rent',diceSum=>{
+    const g=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:45000});
+    const cell=g.state.board!.cells.find(c=>c.kind==='energy')!;
+    expect(debug(g,'DebugGiveAsset',{assetId:cell.asset!.assetId,playerId:'b'}).kind).toBe('accepted');
+    const expected=rentFor(g.state,cell.asset!.assetId,diceSum);
+    const result=debug(g,'DebugMoveToken',{cell:cell.index,diceSum});
+    expect(result.kind).toBe('accepted');
+    expect(g.state.rent).toMatchObject({kind:'energy',diceSum,amount:expected,ownerId:pid('b')});
+  });
+
   it('sets house count zero as an accepted no-op when already empty and removes a one-house entry',()=>{
     const g=playingGame(['a','b'],42,{startingCapital:null,turnDurationMs:45000});
     const group=g.state.board!.cells.filter(c=>c.kind==='monopoly').slice(0,2).map(c=>c.asset!.assetId);

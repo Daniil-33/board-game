@@ -108,7 +108,7 @@ jobs:
       - name: Extract manifest from the served web image
         run: ./scripts/extract-client-manifest.sh "$(docker compose -p s1-e2e ps -q web)"
       - name: Production browser scenarios
-        run: pnpm test:e2e --output=test-results/production
+        run: pnpm test:e2e --grep-invert @debug-mode --output=test-results/production
         env:
           E2E_RESTART_COMMAND: docker compose -p s1-e2e restart server
           E2E_WEB_LOGS_COMMAND: docker compose -p s1-e2e logs --no-color web
@@ -117,6 +117,18 @@ jobs:
         run: |
           mkdir -p evidence
           test ! -f playwright-report/results.json || cp playwright-report/results.json evidence/production-results.json
+      - name: Debug browser scenarios
+        run: pnpm test:e2e --grep @debug-mode --output=test-results/debug-mode
+        env:
+          E2E_RESTART_COMMAND: docker compose -p s1-e2e restart server
+          E2E_WEB_LOGS_COMMAND: docker compose -p s1-e2e logs --no-color web
+      - name: Assert debug scenario result counts
+        run: python3 scripts/assert-playwright-result-counts.py playwright-report/results.json --expected 7 --skipped 0 --unexpected 0
+      - name: Preserve debug browser report
+        if: always()
+        run: |
+          mkdir -p evidence
+          test ! -f playwright-report/results.json || cp playwright-report/results.json evidence/debug-mode-results.json
       - name: Collect Compose logs and configuration evidence
         if: always()
         run: |
