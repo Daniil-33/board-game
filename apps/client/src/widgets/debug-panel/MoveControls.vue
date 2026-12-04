@@ -23,7 +23,7 @@ const needsDiceSum = computed(() => {
     && !props.view.mortgages?.[asset.assetId];
 });
 const actionReason = computed(() => {
-  if (needsDiceSum.value && (!Number.isInteger(diceSum.value) || diceSum.value < 2 || diceSum.value > 12)) {
+  if (needsDiceSum.value && (!Number.isSafeInteger(diceSum.value) || diceSum.value < 2 || diceSum.value > 12)) {
     return t('debug_panel.reason_invalid_dice_sum');
   }
   return props.disabledReason('DebugMoveToken');

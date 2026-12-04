@@ -8,8 +8,8 @@ const props = defineProps<{ disabledReason: (type: DebugCommandType) => string }
 const emit = defineEmits<{ command: [request: ClientIntentRequest] }>();
 const dieOne = ref(1);
 const dieTwo = ref(1);
-const invalidDice = () => !Number.isInteger(dieOne.value) || dieOne.value < 1 || dieOne.value > 6
-  || !Number.isInteger(dieTwo.value) || dieTwo.value < 1 || dieTwo.value > 6;
+const invalidDice = () => !Number.isSafeInteger(dieOne.value) || dieOne.value < 1 || dieOne.value > 6
+  || !Number.isSafeInteger(dieTwo.value) || dieTwo.value < 1 || dieTwo.value > 6;
 const actionReason = () => invalidDice() ? t('debug_panel.reason_invalid_dice') : props.disabledReason('DebugSetDice');
 </script>
 

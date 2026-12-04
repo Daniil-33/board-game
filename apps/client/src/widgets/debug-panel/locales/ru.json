@@ -30,6 +30,7 @@
     "money": "Деньги",
     "give": "Дать",
     "take": "Забрать",
+    "money_amount_for": "Сумма для {name}",
     "assets_houses": "Активы и дома",
     "asset": "Актив",
     "player": "Игрок",

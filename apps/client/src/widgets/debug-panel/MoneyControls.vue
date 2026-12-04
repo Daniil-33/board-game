@@ -18,7 +18,7 @@ function amountFor(playerId: PlayerId): number {
 }
 function invalidAmount(playerId: PlayerId): boolean {
   const amount = amountFor(playerId);
-  return !Number.isInteger(amount) || amount <= 0 || amount % 10 !== 0;
+  return !Number.isSafeInteger(amount) || amount <= 0 || amount % 10 !== 0;
 }
 function reason(playerId: PlayerId): string {
   return invalidAmount(playerId) ? t('debug_panel.reason_invalid_money') : props.disabledReason('DebugAdjustMoney');
@@ -37,11 +37,18 @@ function adjust(playerId: PlayerId, sign: 1 | -1): void {
   <fieldset>
     <legend>{{ t('debug_panel.money') }}</legend>
     <div v-for="player in players()" :key="player.id" class="debug-player">
-      <span>{{ nameOf(player.id) }}</span>
+      <span
+        class="debug-player-name"
+        :title="nameOf(player.id)"
+        :data-testid="`debug-money-name-${player.id}`"
+      >{{ nameOf(player.id) }}</span>
       <input
+        class="debug-player-amount"
         :value="amountFor(player.id)"
         type="number"
         step="10"
+        inputmode="numeric"
+        :aria-label="t('debug_panel.money_amount_for', { name: nameOf(player.id) })"
         @input="setAmount(player.id, $event)"
         :data-testid="`debug-money-amount-${player.id}`"
       />
@@ -69,8 +76,35 @@ function adjust(playerId: PlayerId, sign: 1 | -1): void {
 <style scoped>
 .debug-player {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 4rem auto auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-1);
   align-items: center;
+}
+
+.debug-player + .debug-player {
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.debug-player-name {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.debug-player-amount {
+  grid-column: 1 / -1;
+  width: 100%;
+  min-width: 9ch;
+  font-variant-numeric: tabular-nums;
+}
+
+.debug-player .debug-input-reason {
+  grid-column: 1 / -1;
+}
+
+.debug-player button {
+  white-space: nowrap;
 }
 </style>

@@ -30,6 +30,7 @@
     "money": "Money",
     "give": "Give",
     "take": "Take",
+    "money_amount_for": "Amount for {name}",
     "assets_houses": "Assets and houses",
     "asset": "Asset",
     "player": "Player",

@@ -127,7 +127,7 @@ describe('debug panel command payload', () => {
     const wrapper = mount(DebugPanel, { props: {
       view: view('chance'), me: 'a', connected: true, pending: [], messages: [], nameOf: (id: string) => id,
     } });
-    for (const invalid of ['0', '-10', '11', '1.5']) {
+    for (const invalid of ['0', '-10', '11', '1.5', '1e16', '10000000000000000']) {
       await wrapper.get('[data-testid="debug-money-amount-a"]').setValue(invalid);
       expect(wrapper.get('[data-testid="debug-money-give-a"]').attributes('disabled')).toBeDefined();
       expect(wrapper.get('[data-testid="debug-money-give-a"]').attributes('title')).toContain('положительную сумму, кратную 10');
@@ -140,6 +140,45 @@ describe('debug panel command payload', () => {
     await wrapper.get('[data-testid="debug-money-give-b"]').trigger('click');
     const payloads = wrapper.emitted('command')?.map(([command]) => (command as { payload: { delta: number } }).payload.delta);
     expect(payloads).toEqual([120, 230]);
+    wrapper.unmount();
+  });
+
+  it('rejects unsafe integers for dice and dice sums', async () => {
+    const wrapper = mount(DebugPanel, { props: {
+      view: view('energy', 'b'), me: 'a', connected: true, pending: [], messages: [], nameOf: (id: string) => id,
+    } });
+    await wrapper.get('[data-testid="debug-die-1"]').setValue('1e16');
+    expect(wrapper.get('[data-testid="debug-set-dice"]').attributes('disabled')).toBeDefined();
+    await wrapper.get('[data-testid="debug-cell"]').setValue('12');
+    await wrapper.get('[data-testid="debug-dice-sum"]').setValue('1e16');
+    expect(wrapper.get('[data-testid="debug-move-token-12"]').attributes('disabled')).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it('lays out each money row as name, full-width amount, then one-line actions and a separate reason row', async () => {
+    const longName = 'Очень длинное имя игрока для проверки';
+    const wrapper = mount(DebugPanel, { props: {
+      view: view('chance'), me: 'a', connected: true, pending: [], messages: [],
+      nameOf: (id: string) => id === 'a' ? longName : id,
+    } });
+    const name = wrapper.get('[data-testid="debug-money-name-a"]');
+    expect(name.classes()).toContain('debug-player-name');
+    expect(name.attributes('title')).toBe(longName);
+    expect(name.text()).toBe(longName);
+    const amount = wrapper.get('[data-testid="debug-money-amount-a"]');
+    expect(amount.classes()).toContain('debug-player-amount');
+    expect(amount.attributes('aria-label')).toContain(longName);
+    await amount.setValue('1000000');
+    expect((amount.element as HTMLInputElement).value).toBe('1000000');
+    expect(wrapper.find('.debug-player .debug-input-reason').exists()).toBe(false);
+    await wrapper.get('[data-testid="debug-money-take-a"]').trigger('click');
+    expect(wrapper.emitted('command')?.at(-1)).toEqual([{ type: 'DebugAdjustMoney', payload: { playerId: 'a', delta: -1000000 } }]);
+    await amount.setValue('15');
+    const row = amount.element.parentElement!;
+    const children = [...row.children].map(child => child.getAttribute('data-testid') ?? child.className);
+    expect(children).toEqual([
+      'debug-money-name-a', 'debug-money-amount-a', 'debug-input-reason', 'debug-money-give-a', 'debug-money-take-a',
+    ]);
     wrapper.unmount();
   });
 

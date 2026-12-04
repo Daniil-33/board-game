@@ -109,11 +109,37 @@ function send(request: ClientIntentRequest): void {
   border-radius: var(--design-radius-md);
 }
 
+.debug-content :deep(label) {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: .85rem;
+}
+
 .debug-content :deep(input),
 .debug-content :deep(select),
 .debug-content :deep(button) {
   min-width: 0;
   max-width: 100%;
+}
+
+.debug-content :deep(label > input),
+.debug-content :deep(label > select) {
+  width: 100%;
+  color: var(--text-primary);
+  font-size: .9rem;
+}
+
+.debug-content :deep(button) {
+  white-space: nowrap;
+}
+
+.debug-content :deep(.debug-input-reason) {
+  margin: 0;
+  color: var(--warning-text);
+  font-size: .8rem;
+  line-height: 1.3;
 }
 
 @media (max-width: 1023px) {

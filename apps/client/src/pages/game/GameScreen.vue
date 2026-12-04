@@ -309,7 +309,7 @@ onBeforeUnmount(() => {
 .more-column details { margin-bottom: var(--space-3); }
 @media (max-width: 1023px) {
   .debug-sheet-host { position: fixed; z-index: 20; inset: auto 0 calc(60px + env(safe-area-inset-bottom)); display: block; max-height: 70dvh; overflow: visible; padding: var(--space-2); background: transparent; }
-  .debug-sheet-host :deep(.debug-panel) { max-height: 70dvh; border-radius: var(--design-radius-xl); box-shadow: var(--shadow-1); }
+  .debug-sheet-host :deep(.debug-panel) { max-height: 70dvh; border-radius: var(--design-radius-xl); background: var(--bg-deep); box-shadow: var(--shadow-1); }
   .desktop-top-bar { display: none; }
   .game { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .game-dialogs:has([data-testid="jail-choice"]),
