@@ -20,6 +20,7 @@ import { registerGameSocket } from './ws/routes.js';
 export interface ServerDeps {
   readonly allowedOrigins?: readonly string[];
   readonly gitSha?: string;
+  readonly debugRoomsEnabled?: boolean;
   readonly gameSeed?: () => number;
   readonly db: Kysely<Database>;
   /** Created and owned by the caller (it restores rooms and shuts them down). */
@@ -42,11 +43,11 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
   const logger = deps.logger ?? consoleLogger;
   const guests = createGuestStore(deps.db);
   const queries = createRoomQueries(deps.db);
-  const lobby = createLobbyService({ db: deps.db, manager: deps.manager, queries, logger, ...(deps.gameSeed ? { gameSeed: deps.gameSeed } : {}) });
+  const lobby = createLobbyService({ db: deps.db, manager: deps.manager, queries, logger, debugRoomsEnabled: deps.debugRoomsEnabled ?? false, ...(deps.gameSeed ? { gameSeed: deps.gameSeed } : {}) });
 
   const app = createHttpApp(logger);
   registerOriginHooks(app, deps.allowedOrigins ?? []);
-  app.get('/api/health', async () => ({ status: 'ok', sha: deps.gitSha ?? 'unknown' }));
+  app.get('/api/health', async () => ({ status: 'ok', sha: deps.gitSha ?? 'unknown', debugRoomsEnabled: deps.debugRoomsEnabled ?? false }));
   // A frame of MAX_FRAME_LENGTH UTF-16 units is at most 3 bytes per unit in UTF-8.
   await app.register(websocket, { options: { maxPayload: MAX_FRAME_LENGTH * 3 } });
   registerAuthRoutes(app, guests);
@@ -57,6 +58,7 @@ export async function createServer(deps: ServerDeps): Promise<FastifyInstance> {
     manager: deps.manager,
     registry: new ConnectionRegistry<GameConnection>(),
     logger,
+    debugRoomsEnabled: deps.debugRoomsEnabled ?? false,
     ...(deps.helloTimeoutMs !== undefined ? { helloTimeoutMs: deps.helloTimeoutMs } : {}),
     ...(deps.projectEvents !== undefined ? { projectEvents: deps.projectEvents } : {}),
   });

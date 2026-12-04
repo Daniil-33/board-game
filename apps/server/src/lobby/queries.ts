@@ -7,6 +7,7 @@ export interface RoomRow {
   readonly id: string;
   readonly creatorId: string;
   readonly status: RoomStatus;
+  readonly debug: boolean;
   readonly accessCodeHash: string | null;
 }
 
@@ -27,6 +28,7 @@ interface SummaryRow {
   creator_id: string;
   status: RoomStatus;
   access_code_hash: string | null;
+  debug: boolean;
 }
 
 export function createRoomQueries(db: Kysely<Database>): RoomQueries {
@@ -52,6 +54,7 @@ export function createRoomQueries(db: Kysely<Database>): RoomQueries {
       roomId: row.id,
       creatorId: row.creator_id,
       status: row.status,
+      debug: row.debug,
       locked,
       joinable: row.status === 'lobby' && !locked && members.length < MAX_PLAYERS,
       members,
@@ -62,12 +65,12 @@ export function createRoomQueries(db: Kysely<Database>): RoomQueries {
     async findRoom(roomId) {
       const row = await db
         .selectFrom('rooms')
-        .select(['id', 'creator_id', 'status', 'access_code_hash'])
+        .select(['id', 'creator_id', 'status', 'access_code_hash', 'debug'])
         .where('id', '=', roomId)
         .executeTakeFirst();
       return row === undefined
         ? null
-        : { id: row.id, creatorId: row.creator_id, status: row.status, accessCodeHash: row.access_code_hash };
+        : { id: row.id, creatorId: row.creator_id, status: row.status, accessCodeHash: row.access_code_hash, debug: row.debug };
     },
 
     async isMember(roomId, guestId) {
@@ -83,7 +86,7 @@ export function createRoomQueries(db: Kysely<Database>): RoomQueries {
     async summary(roomId) {
       const row = await db
         .selectFrom('rooms')
-        .select(['id', 'creator_id', 'status', 'access_code_hash'])
+        .select(['id', 'creator_id', 'status', 'access_code_hash', 'debug'])
         .where('id', '=', roomId)
         .executeTakeFirst();
       if (row === undefined) return null;
@@ -93,7 +96,7 @@ export function createRoomQueries(db: Kysely<Database>): RoomQueries {
     async list(guestId) {
       const rows = await db
         .selectFrom('rooms')
-        .select(['id', 'creator_id', 'status', 'access_code_hash'])
+        .select(['id', 'creator_id', 'status', 'access_code_hash', 'debug'])
         .where((eb) =>
           eb.and([
             eb.exists(eb.selectFrom('room_members as m').select('m.guest_id').whereRef('m.room_id', '=', 'rooms.id')),

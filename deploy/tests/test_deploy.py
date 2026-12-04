@@ -200,6 +200,72 @@ class HealthTests(unittest.TestCase):
                 context.wrap_socket.assert_called_once()
                 self.assertEqual(context.wrap_socket.call_args.kwargs['server_hostname'], 'api.focusima.space')
 
+
+class DebugRoomsDeployTests(unittest.TestCase):
+    def test_actual_deploy_script_forces_environment_and_compose_renders_it(self):
+        import shutil
+
+        real_docker = shutil.which('docker')
+        self.assertIsNotNone(real_docker, 'CI needs Docker Compose for the deploy guard')
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / 'deploy/app').mkdir(parents=True)
+            shutil.copy2(DEPLOY / 'app/compose.yml', root / 'deploy/app/compose.yml')
+            script_text = (DEPLOY / 'deploy.sh').read_text()
+            # Relocate only the production data root for this isolated test; execute the actual script body.
+            script_text = script_text.replace('root=/srv/agents/game', f'root={root.as_posix()}')
+            self.assertNotEqual(script_text, (DEPLOY / 'deploy.sh').read_text())
+            script = root / 'deploy/deploy.sh'
+            script.write_text(script_text)
+            script.chmod(0o755)
+            bins = root / 'bin'
+            bins.mkdir()
+            docker_wrapper = bins / 'docker'
+            docker_wrapper.write_text(
+                '#!/bin/sh\n'
+                'for arg in "$@"; do\n'
+                '  if [ "$arg" = config ]; then\n'
+                f'    "{real_docker}" "$@" --format json >"$CONFIG_CAPTURE"\n'
+                '    exit $?\n'
+                '  fi\n'
+                'done\n'
+                'exit 0\n'
+            )
+            docker_wrapper.chmod(0o755)
+            python_wrapper = bins / 'python3'
+            python_wrapper.write_text(
+                '#!/bin/sh\n'
+                'case "$1" in deploy/health.py|*/deploy/health.py) exit 0;; esac\n'
+                f'exec "{shutil.which("python3")}" "$@"\n'
+            )
+            python_wrapper.chmod(0o755)
+
+            for environment, expected in (('production', '0'), ('staging', '1')):
+                env_dir = root / environment
+                env_dir.mkdir()
+                env_file = env_dir / 'env'
+                env_file.write_text(
+                    'POSTGRES_PASSWORD=test-password\n'
+                    'ALLOWED_ORIGINS=https://stage.focusima.space\n'
+                    'API_ORIGIN=https://stage-api.focusima.space\n'
+                    'DEBUG_ROOMS=1\n'
+                )
+                env_file.chmod(0o600)
+                capture = root / f'{environment}.json'
+                env = {
+                    **os.environ,
+                    'PATH': f'{bins}:{os.environ["PATH"]}',
+                    'DEBUG_ROOMS': '1',
+                    'CONFIG_CAPTURE': str(capture),
+                }
+                result = subprocess.run(
+                    [str(script), environment, SHA], cwd=root, env=env,
+                    text=True, capture_output=True, check=False,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                rendered = json.loads(capture.read_text())
+                self.assertEqual(rendered['services']['server']['environment']['DEBUG_ROOMS'], expected)
+                self.assertEqual(rendered['services']['server']['environment']['DEPLOY_ENV'], environment)
     def test_http_status_and_size(self):
         from unittest.mock import MagicMock
         for status, body in ((502, b'bad'), (200, b'a' * 65537)):

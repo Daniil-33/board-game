@@ -44,7 +44,7 @@ export async function lobbyRoutes(app: FastifyInstance, opts: { guests: GuestSto
     { schema: { body: CreateRoomRequestSchema }, preValidation: emptyBodyAsObject },
     async (request, reply) => {
       const guest = guestOf(request);
-      const body: CreateRoomResponse = await lobby.create(guest, request.body.accessCode);
+      const body: CreateRoomResponse = await lobby.create(guest, request.body.accessCode, request.body.debug);
       return reply.status(201).send(body);
     },
   );

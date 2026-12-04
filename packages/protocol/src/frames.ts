@@ -24,6 +24,9 @@ import { CHAT_LIMITS, CHAT_REJECT_REASONS, MAX_CHAT_FRAME_TEXT } from './chat.js
  */
 export const CLIENT_COMMAND_TYPES = ['RollForOrder', 'RollDice', 'EndTurn', 'Resign', 'BuyAsset', 'StartAuction', 'Bid', 'PassAuction', 'PayRent', 'PayCharge', 'PayJailFee', 'PlaceCasinoBet', 'DeclineCasino', 'BuildHouse', 'SellHouse', 'Mortgage', 'Redeem'] as const;
 export type ClientCommandType = (typeof CLIENT_COMMAND_TYPES)[number];
+export const DEBUG_COMMAND_TYPES = ['DebugSetDice', 'DebugSetCasino', 'DebugSetChance', 'DebugPause', 'DebugResume', 'DebugMoveToken', 'DebugAdjustMoney', 'DebugGiveAsset', 'DebugSetHouses'] as const;
+export type DebugCommandType = (typeof DEBUG_COMMAND_TYPES)[number];
+type AnyClientCommandType = ClientCommandType | DebugCommandType;
 
 // ---- Shared parts ----------------------------------------------------------
 
@@ -39,10 +42,14 @@ export const StateViewSchema = Type.Unsafe<StateView>(
   ),
 );
 
+export const DebugActionAppliedSchema = Type.Object({ type: Type.Literal('DebugActionApplied'), payload: Type.Object({ actorId: PlayerIdSchema, action: Type.String({ minLength: 1 }), details: Type.Unknown() }, closed) }, closed);
+export const DebugOverrideUsedSchema = Type.Object({ type: Type.Literal('DebugOverrideUsed'), payload: Type.Object({ kind: Type.Union([Type.Literal('dice'), Type.Literal('casino'), Type.Literal('chance')]), value: Type.Unknown() }, closed) }, closed);
+export const DebugPauseEndedSchema = Type.Object({ type: Type.Literal('DebugPauseEnded'), payload: Type.Object({ reason: Type.Union([Type.Literal('purchase'), Type.Literal('auction')]) }, closed) }, closed);
 /** Event payload is required; an event without data carries `payload: null`. */
-export const GameEventSchema = Type.Unsafe<GameEvent>(
-  Type.Object({ type: Type.String({ minLength: 1 }), payload: Type.Unknown() }, closed),
-);
+export const GameEventSchema = Type.Unsafe<GameEvent>(Type.Union([
+  DebugActionAppliedSchema, DebugOverrideUsedSchema, DebugPauseEndedSchema,
+  Type.Object({ type: Type.String({ minLength: 1, pattern: '^(?!DebugActionApplied$|DebugOverrideUsed$|DebugPauseEnded$).+' }), payload: Type.Unknown() }, closed),
+]));
 
 const TimestampSchema = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: 'Epoch milliseconds.' });
 
@@ -101,8 +108,22 @@ const commandFrame = <T extends ClientCommandType>(type: T) =>
     closed,
   );
 
+const debugCommandFrame = <T extends DebugCommandType>(type: T) => Type.Object({
+  t: Type.Literal('Command'), commandId: CommandIdSchema, type: Type.Literal(type), expected: ExpectationSchema,
+  payload: type === 'DebugSetDice' ? Type.Object({ d1: Type.Integer({ minimum: 1, maximum: 6 }), d2: Type.Integer({ minimum: 1, maximum: 6 }) }, closed)
+    : type === 'DebugSetCasino' ? Type.Object({ result: Type.Union([Type.Literal('win'), Type.Literal('loss')]) }, closed)
+    : type === 'DebugSetChance' ? Type.Object({ card: Type.Union(['gain-5','loss-5','gain-10','loss-10'].map(x => Type.Literal(x))) }, closed)
+    : type === 'DebugMoveToken' ? Type.Object({ cell: Type.Integer({ minimum: 0, maximum: 39 }), diceSum: Type.Optional(Type.Integer({ minimum: 2, maximum: 12 })) }, closed)
+    : type === 'DebugAdjustMoney' ? Type.Object({ playerId: PlayerIdSchema, delta: Type.Integer({ minimum: -Number.MAX_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER, multipleOf: 10 }) }, closed)
+    : type === 'DebugGiveAsset' ? Type.Object({ assetId: AssetIdSchema, playerId: PlayerIdSchema }, closed)
+    : type === 'DebugSetHouses' ? Type.Object({ assetId: AssetIdSchema, count: Type.Integer({ minimum: 0, maximum: 4 }) }, closed)
+    : Type.Null(),
+}, closed);
+
 /** One schema per command type, so per-type payloads can be added without changing the frame. */
-export const CommandFrameSchema = Type.Union(CLIENT_COMMAND_TYPES.map((type) => commandFrame(type)));
+const StandardCommandFrameSchema = Type.Union(CLIENT_COMMAND_TYPES.map((type) => commandFrame(type)));
+export const DebugCommandFrameSchema = Type.Union(DEBUG_COMMAND_TYPES.map((type) => debugCommandFrame(type)));
+export const CommandFrameSchema = Type.Union([StandardCommandFrameSchema, DebugCommandFrameSchema]);
 
 export const ChatSendFrameSchema = Type.Object(
   {
@@ -196,9 +217,11 @@ export const ServerFrameSchema = Type.Union([
 // ---- Types -----------------------------------------------------------------
 
 export type HelloFrame = Static<typeof HelloFrameSchema>;
-export type CommandFrame = Static<typeof CommandFrameSchema>;
+/** Ordinary UI commands; debug commands have their own typed frame and schema. */
+export type CommandFrame = Static<typeof StandardCommandFrameSchema>;
+export type DebugCommandFrame = Static<typeof DebugCommandFrameSchema>;
 export type ChatSendFrame = Static<typeof ChatSendFrameSchema>;
-export type ClientFrame = HelloFrame | CommandFrame | ChatSendFrame;
+export type ClientFrame = HelloFrame | CommandFrame | DebugCommandFrame | ChatSendFrame;
 
 export type WelcomeFrame = Static<typeof WelcomeFrameSchema>;
 export type AckFrame = Static<typeof AckFrameSchema>;

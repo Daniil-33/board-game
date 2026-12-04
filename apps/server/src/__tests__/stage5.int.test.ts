@@ -180,7 +180,7 @@ it('terminal bankruptcy commits the result row with the log, status and final sn
   expect(stored.snapshots.at(-1)!.state).toEqual(g.room.state);
   expect(stored.results).toEqual([{
     room_id: g.id, rules_version: CURRENT_RULES_VERSION, winner_id: rent.ownerId, finished_at: new Date(ended.at),
-    final_revision: g.room.state.revision, eliminations: ended.eliminations, final_balances: ended.finalBalances,
+    final_revision: g.room.state.revision, eliminations: ended.eliminations, final_balances: ended.finalBalances, debug: false,
     created_at: expect.any(Date),
   }]);
   expect(ended.finalBalances).toEqual(g.room.state.balances);

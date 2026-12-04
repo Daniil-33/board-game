@@ -25,7 +25,7 @@ const entry = (revision: number, commandId: string) =>
 // spec: server/persistence "Schema", "Migrations"
 describe('migrations', () => {
   it('create the six tables and both unique indexes on an empty database', async () => {
-    expect(h.migrations).toEqual(['0001_init', '0002_lobby', '0003_stage2_rules', '0004_stage3_rules', '0005_stage4_rules', '0006_stage5_rules', '0007_chat']);
+    expect(h.migrations).toEqual(['0001_init', '0002_lobby', '0003_stage2_rules', '0004_stage3_rules', '0005_stage4_rules', '0006_stage5_rules', '0007_chat', '0008_debug_rooms']);
     const tables = await sql<{ table_name: string }>`
       select table_name from information_schema.tables
       where table_schema = 'public' and table_name not like 'kysely_%' order by table_name`.execute(h.db);

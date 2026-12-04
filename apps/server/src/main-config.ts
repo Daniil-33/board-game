@@ -13,12 +13,17 @@ export interface ServiceConfig {
   readonly allowedOrigins: readonly string[];
   readonly gitSha: string;
   readonly testSeed: number | undefined;
+  readonly debugRoomsEnabled: boolean;
 }
 
 /** Configuration from the environment; throws with the variable's name when it is missing or bad. */
 export function readConfig(env: NodeJS.ProcessEnv): ServiceConfig {
   fixturesEnabled(env);
   const testSeed = readTestSeed(env);
+  const debugRoomsEnabled = env['DEBUG_ROOMS'] === '1';
+  if (debugRoomsEnabled && env['DEPLOY_ENV'] === 'production') {
+    throw new Error('DEBUG_ROOMS=1 is forbidden when DEPLOY_ENV=production');
+  }
   const databaseUrl = env['DATABASE_URL'];
   if (databaseUrl === undefined || databaseUrl === '') throw new Error('DATABASE_URL is required');
   const host = env['HOST'] || '127.0.0.1';
@@ -35,5 +40,5 @@ export function readConfig(env: NodeJS.ProcessEnv): ServiceConfig {
       throw new Error('ALLOWED_ORIGINS must contain comma-separated canonical HTTP(S) origins without paths');
     }
   }
-  return { databaseUrl, host, port, testSeed, allowedOrigins, gitSha: env['GIT_SHA'] ?? 'unknown' };
+  return { databaseUrl, host, port, testSeed, debugRoomsEnabled, allowedOrigins, gitSha: env['GIT_SHA'] ?? 'unknown' };
 }

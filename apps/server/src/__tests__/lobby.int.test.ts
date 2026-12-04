@@ -144,7 +144,7 @@ describe('lobby', () => {
     const res = await http(s, 'POST', '/api/rooms', { token: a.token });
     const body = expectStatus(res, 201);
     expect(body).toEqual({
-      room: { roomId: expect.any(String), creatorId: a.guestId, status: 'lobby', locked: false, joinable: true, members: [{ guestId: a.guestId, nickname: 'Alice' }] },
+      room: { roomId: expect.any(String), creatorId: a.guestId, status: 'lobby', debug: false, locked: false, joinable: true, members: [{ guestId: a.guestId, nickname: 'Alice' }] },
     });
     const room = s.manager.get(body.room.roomId)!;
     expect(room.state.phase).toBe('lobby');

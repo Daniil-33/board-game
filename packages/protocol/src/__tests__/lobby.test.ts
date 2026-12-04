@@ -29,6 +29,7 @@ const room: RoomSummary = {
   roomId: 'r1',
   creatorId: 'g1',
   status: 'lobby',
+  debug: false,
   locked: false,
   joinable: true,
   members: [
@@ -154,8 +155,9 @@ describe('lobby schemas', () => {
   });
 
   it('error body accepts lobby, protocol and engine codes', () => {
-    expect(LOBBY_ERROR_CODES).toEqual(['NOT_ROOM_CREATOR', 'INVALID_REQUEST', 'ACCESS_CODE_REQUIRED', 'ACCESS_CODE_INVALID']);
+    expect(LOBBY_ERROR_CODES).toEqual(['DEBUG_ROOMS_DISABLED', 'NOT_ROOM_CREATOR', 'INVALID_REQUEST', 'ACCESS_CODE_REQUIRED', 'ACCESS_CODE_INVALID']);
     for (const code of [
+      'DEBUG_ROOMS_DISABLED',
       'NOT_ROOM_CREATOR',
       'INVALID_REQUEST',
       'ACCESS_CODE_REQUIRED',

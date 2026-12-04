@@ -16,6 +16,7 @@ import {
   type ChatMessage,
   type ChatSendFrame,
   type CommandFrame,
+  type DebugCommandFrame,
   type HelloFrame,
   type History,
   type ServerFrame,
@@ -50,6 +51,7 @@ export interface ConnectionDeps {
   readonly manager: RoomManager;
   readonly registry: ConnectionRegistry<GameConnection>;
   readonly logger: Logger;
+  readonly debugRoomsEnabled?: boolean;
   /** Default `HELLO_TIMEOUT_MS`. */
   readonly helloTimeoutMs?: number;
   /**
@@ -283,15 +285,25 @@ export class GameConnection implements Replaceable {
     });
   }
 
-  private async command(frame: CommandFrame): Promise<void> {
+  private async command(frame: CommandFrame | DebugCommandFrame): Promise<void> {
     const room = this.room!;
+    if (frame.type.startsWith('Debug')) {
+      const code = !(this.deps.debugRoomsEnabled ?? false)
+        ? 'DEBUG_ROOMS_DISABLED'
+        : (room.state.debug ?? null) === null ? 'NOT_DEBUG_ROOM' : null;
+      if (code !== null) {
+        this.send({ t: 'Ack', commandId: frame.commandId, outcome: 'rejected', revision: room.state.revision,
+          error: { code, message: code === 'NOT_DEBUG_ROOM' ? 'This is not a debug room' : 'Debug rooms are disabled' } });
+        return;
+      }
+    }
     const command: GameCommand = {
       type: frame.type,
       commandId: frame.commandId,
       actor: this.viewer!,
       expected: frame.expected,
       payload: frame.payload,
-    };
+    } as GameCommand;
     const result = await room.submit(command);
     const ack: AckFrame =
       result.kind === 'accepted'

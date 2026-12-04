@@ -4,8 +4,15 @@ import { readConfig } from '../main-config.js';
 const base = { DATABASE_URL: 'postgres://localhost/game' };
 describe('runtime configuration', () => {
   it('defaults to disabled policy and unknown SHA', () => {
-    expect(readConfig(base)).toMatchObject({ allowedOrigins: [], gitSha: 'unknown' });
+    expect(readConfig(base)).toMatchObject({ allowedOrigins: [], gitSha: 'unknown', debugRoomsEnabled: false });
     expect(readConfig({ ...base, ALLOWED_ORIGINS: '' }).allowedOrigins).toEqual([]);
+  });
+  it('enables debug rooms in staging, permits missing DEPLOY_ENV, and refuses production by DEPLOY_ENV', () => {
+    expect(readConfig({ ...base, DEPLOY_ENV: 'staging', DEBUG_ROOMS: '1' }).debugRoomsEnabled).toBe(true);
+    expect(() => readConfig({ ...base, DEBUG_ROOMS: '1' })).not.toThrow();
+    expect(() => readConfig({ ...base, NODE_ENV: 'production', DEBUG_ROOMS: '1' })).not.toThrow();
+    expect(() => readConfig({ ...base, DEPLOY_ENV: 'production', NODE_ENV: 'test', DEBUG_ROOMS: '1' }))
+      .toThrow('DEBUG_ROOMS=1 is forbidden when DEPLOY_ENV=production');
   });
   it('keeps exact origins and trims list whitespace', () => {
     expect(readConfig({ ...base, ALLOWED_ORIGINS: 'https://stage.focusima.space, http://localhost:5173', GIT_SHA: 'abc123' }))
