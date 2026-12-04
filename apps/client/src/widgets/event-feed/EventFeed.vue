@@ -16,12 +16,12 @@ const atBottom = ref(true);
 let programmaticScrollTop: number | undefined;
 let rowResizeObserver: ResizeObserver | undefined;
 let scrollSettleFrame: number | undefined;
-const rows = computed(() => props.items.flatMap<{ key: string; at: number; icon: string; author: string | null; text: string; kind: JournalItem['kind'] }>(item => {
+const rows = computed(() => props.items.flatMap<{ key: string; at: number; icon: string; author: string | null; text: string; kind: JournalItem['kind']; debug?: boolean }>(item => {
   if (item.kind === 'chat') {
     return [{ key: item.key, at: item.at, icon: '◌', author: props.nameOf(item.message.authorId), text: item.message.text, kind: 'chat' }];
   }
   const content = describeEvent(item.event, props.nameOf, props.assetOf);
-  return content ? [{ ...content, key: item.key, at: item.at, author: null, kind: 'event' }] : [];
+  return content ? [{ ...content, key: item.key, at: item.at, author: 'author' in content ? content.author : null, kind: 'event' }] : [];
 }));
 
 function updateScroll(): void {
@@ -80,7 +80,7 @@ onBeforeUnmount(() => {
     <h2>{{ t('game_layout.journal') }}</h2>
     <ol ref="list" class="journal-list" tabindex="0" :aria-label="t('game_layout.journal')"
       data-testid="journal-list" @scroll="updateScroll">
-      <li v-for="row in rows" :key="row.key" data-testid="journal-entry" :data-kind="row.kind">
+      <li v-for="row in rows" :key="row.key" data-testid="journal-entry" :data-kind="row.kind" :data-debug="row.debug || undefined" :data-testid-debug="row.debug ? 'debug-journal-entry' : undefined">
         <span class="journal-icon" aria-hidden="true">{{ row.icon }}</span>
         <div>
           <strong v-if="row.author">{{ row.author }}</strong>

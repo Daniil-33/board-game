@@ -11,7 +11,7 @@ import { ReconnectBanner } from '../../widgets/reconnect-banner/index';
 import { Button, ResponsiveDialog } from '../../shared/ui/index';
 
 import { t } from '../../shared/i18n/index';
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { boardDisplayKey } from '../../widgets/board/index';
 import { BOARD_MOUNT_KEY, useClient } from '../../features/client-session/index';
 import { PlayerPanel } from '../../widgets/players-panel/index';
@@ -33,6 +33,8 @@ import { boardPhaseCaption } from '../../widgets/board/index';
 const TICK_MS = 250;
 
 const client = useClient();
+const AsyncDebugPanel = defineAsyncComponent(() => import('../../widgets/debug-panel/DebugPanel.vue'));
+const debugRoom = computed(() => client.lobby.debugRoomsEnabled && client.game.view?.debug != null);
 const injectedBoardMount = inject(BOARD_MOUNT_KEY, undefined);
 
 const host = ref<HTMLElement | null>(null);
@@ -193,7 +195,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="game-screen">
-    <GameTopBar class="desktop-top-bar" :player-count="client.game.view?.players.length ?? 0" :connected="client.game.connected" />
+    <GameTopBar class="desktop-top-bar" :player-count="client.game.view?.players.length ?? 0" :connected="client.game.connected" :debug="debugRoom" />
     <ReconnectBanner :reconnecting="!setupOpen && !client.game.connected && !client.game.fatal" />
     <HudStatus v-if="!setupOpen" :messages="connectionMessages" :connected="true"
       :problem="client.game.problem" :fatal="client.game.fatal" @dismiss="client.connection.dismissMessage" />
@@ -265,6 +267,7 @@ onBeforeUnmount(() => {
           <ResignControl v-if="!setupOpen" :available="canResign" @confirm="client.sendCommand('Resign')" />
           <DebtNotices :notices="client.game.notices" variant="history" :name-of="client.nameOf" :board="client.game.view?.board ?? null" />
         </section>
+        <AsyncDebugPanel v-if="desktop && debugRoom && client.game.view" class="debug-side-panel" :view="client.game.view" :me="client.game.playerId" :connected="client.game.connected" :pending="pendingTypes" :messages="client.game.messages" :name-of="client.nameOf" @command="client.sendCommand" />
         <div ref="assetsColumn" class="assets-column" id="game-panel-assets"
           :role="desktop ? 'region' : 'tabpanel'"
           :aria-labelledby="desktop ? 'game-panel-assets-heading' : undefined"
@@ -274,12 +277,16 @@ onBeforeUnmount(() => {
         </div>
       </div>
     </section>
-    <MobileNav v-model="selectedTab" :unread="unread" />
+    <div v-if="!desktop && selectedTab === 'debug' && debugRoom && client.game.view" class="debug-sheet-host" data-testid="debug-sheet-host">
+      <AsyncDebugPanel :view="client.game.view" :me="client.game.playerId" :connected="client.game.connected" :pending="pendingTypes" :messages="client.game.messages" :name-of="client.nameOf" @command="client.sendCommand" />
+    </div>
+    <MobileNav v-model="selectedTab" :unread="unread" :debug="debugRoom" />
   </div>
 </template>
 
 <style scoped>
 .game-screen { display: grid; gap: var(--space-2); }
+.debug-sheet-host { display: none; }
 .game, .center-column, .board-column, .controls-column { display: grid; gap: var(--space-3); align-content: start; }
 .game > *, .board-column, .board { min-width: 0; overflow-wrap: anywhere; }
 .board-assembly { position: relative; width: 100%; margin-inline: auto; }
@@ -294,6 +301,8 @@ onBeforeUnmount(() => {
 .more-column :deep(.resign) { margin-top: var(--space-2); }
 .more-column details { margin-bottom: var(--space-3); }
 @media (max-width: 1023px) {
+  .debug-sheet-host { position: fixed; z-index: 20; inset: auto 0 calc(60px + env(safe-area-inset-bottom)); display: block; max-height: 70dvh; overflow: visible; padding: var(--space-2); background: transparent; }
+  .debug-sheet-host :deep(.debug-panel) { max-height: 70dvh; border-radius: var(--design-radius-xl); box-shadow: var(--shadow-1); }
   .desktop-top-bar { display: none; }
   .game { padding-bottom: calc(68px + env(safe-area-inset-bottom)); }
   .game-dialogs:has([data-testid="jail-choice"]),
@@ -365,8 +374,9 @@ onBeforeUnmount(() => {
   .controls-column {
     min-height: 0;
     height: calc(100dvh - 96px);
-    grid-template-rows: auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
   }
+  .debug-side-panel { max-height: calc(100dvh - 220px); }
   .assets-column {
     min-height: 0;
     overflow: auto;

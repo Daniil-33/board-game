@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { MAX_PLAYERS } from '@game/game-core';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import type { RoomSummary } from '@game/protocol';
+import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref } from 'vue';
+import type { DebugRoomSettings, RoomSummary } from '@game/protocol';
 import { useClient } from '../../features/client-session/index';
 import { t } from '../../shared/i18n/index';
 import { Badge, Button, ResponsiveDialog } from '../../shared/ui/index';
 
 const REFRESH_MS = 5000;
+const DebugRoomFields = defineAsyncComponent(() => import('./DebugRoomFields.vue'));
 const client = useClient();
 const createOpen = ref(false);
 const joinOpen = ref(false);
@@ -14,6 +15,8 @@ const createCode = ref('');
 const joinCode = ref('');
 const selectedRoom = ref('');
 const dialogError = ref<string | null>(null);
+const debugOn = ref(false);
+const debugSettings = ref<DebugRoomSettings | null>(null);
 const codeTrigger = ref<HTMLElement | null>(null);
 let joinOpener: HTMLElement | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -57,7 +60,9 @@ function restoreJoinFocus(event: Event): void {
 }
 
 async function create(): Promise<void> {
-  await client.createRoom(createCode.value);
+  if (client.lobby.debugRoomsEnabled && debugOn.value && debugSettings.value === null) return;
+  const debug = client.lobby.debugRoomsEnabled && debugOn.value ? debugSettings.value ?? undefined : undefined;
+  await client.createRoom(createCode.value, debug);
   if (createOpen.value) dialogError.value = client.lobby.error;
 }
 
@@ -94,8 +99,13 @@ onBeforeUnmount(() => clearInterval(timer));
         <form class="shell-form" @submit.prevent="create">
           <label for="create-code">{{ t('lobby.optional_access_code') }}</label>
           <input id="create-code" v-model="createCode" data-testid="create-code" autocomplete="off" />
+          <label v-if="client.lobby.debugRoomsEnabled" class="debug-toggle">
+            <input v-model="debugOn" type="checkbox" data-testid="debug-create-toggle" @change="() => { if (!debugOn) debugSettings = null; }" />
+            <span>Отладка</span>
+          </label>
+          <DebugRoomFields v-if="client.lobby.debugRoomsEnabled && debugOn" v-model:settings="debugSettings" />
           <p v-if="dialogError" role="alert" class="error">{{ dialogError }}</p>
-          <Button data-testid="create" type="submit" variant="primary" :disabled="client.lobby.busy">{{ t('lobby.create_room') }}</Button>
+          <Button data-testid="create" type="submit" variant="primary" :disabled="client.lobby.busy || (client.lobby.debugRoomsEnabled && debugOn && debugSettings === null)">{{ t('lobby.create_room') }}</Button>
         </form>
       </ResponsiveDialog>
       <div ref="codeTrigger">
@@ -138,6 +148,7 @@ onBeforeUnmount(() => clearInterval(timer));
           <div class="room-status">
             <Badge class="ds-number">{{ t('lobby.occupancy', { count: room.members.length, capacity: MAX_PLAYERS }) }}</Badge>
             <Badge data-testid="room-status">{{ roomStatus(room) }}</Badge>
+            <Badge v-if="client.lobby.debugRoomsEnabled && room.debug" data-testid="debug-badge">Отладка</Badge>
             <Badge v-if="room.locked">{{ t('lobby.code_required') }}</Badge>
           </div>
           <Button v-if="canEnterCode(room)" data-testid="join" :disabled="client.lobby.busy" @click="openJoin($event.currentTarget, room.roomId)">{{ t('lobby.join_with_code') }}</Button>

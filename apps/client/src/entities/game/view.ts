@@ -8,7 +8,7 @@ import { AUCTION_RESPONSE_TARGET_KIND, nextBidAmount, SETUP_ROLL_TARGET_KIND, TU
 import type { AssetId, Expectation, PlayerId, StateView } from '@game/game-core';
 import type { ClientCommandType } from '@game/protocol';
 
-export type { AssetCommandType, MortgageCommandType, CommandPayload, NullPayloadType, Intent, IntentRequest } from '../../shared/api/index';
+export type { AssetCommandType, MortgageCommandType, CommandPayload, NullPayloadType, Intent, IntentRequest, ClientIntentRequest } from '../../shared/api/index';
 import type { AssetCommandType } from '../../shared/api/index';
 export { commandExpectation } from '../../shared/api/index';
 

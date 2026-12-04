@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { MIN_PLAYERS, MAX_PLAYERS } from '@game/game-core';
-import { AlertDialog, Button, Toast } from '../../shared/ui/index';
+import { AlertDialog, Badge, Button, Toast } from '../../shared/ui/index';
 import { Translation as I18nT } from 'vue-i18n';
 import { i18n, t } from '../../shared/i18n/index';
 import { computed, ref } from 'vue';
@@ -49,6 +49,7 @@ const startReason = computed(() => {
     <header class="room-heading">
       <p class="muted">{{ t('room.heading', { players: members.length, capacity: MAX_PLAYERS, count: MAX_PLAYERS }, MAX_PLAYERS) }}</p>
       <h2 class="shell-heading" data-testid="room-title">{{ roomTitle }}</h2>
+      <Badge v-if="client.lobby.debugRoomsEnabled && room.debug" data-testid="debug-badge">Отладка</Badge>
     </header>
     <p v-if="client.game.fatal" class="error" data-testid="fatal">{{ client.game.fatal }}</p>
     <p v-else-if="!client.game.connected" class="muted" data-testid="connecting">{{ t('room.connecting') }}</p>

@@ -19,6 +19,9 @@ export function describeEvent(event: GameEvent, nameOf: (id: string) => string, 
   const player = name('playerId');
   const asset = typeof payload.assetId === 'string' ? assetOf(payload.assetId) : '';
   switch (event.type) {
+    case 'DebugActionApplied': return { icon: '⚙', text: `Отладка: ${name('actorId')} — ${typeof payload.action === 'string' ? payload.action : 'действие'}`, debug: true, author: typeof payload.actorId === 'string' ? nameOf(payload.actorId) : '' };
+    case 'DebugOverrideUsed': return { icon: '⚙', text: `Отладка: использовано переопределение «${String(payload.kind ?? '')}» (${String(payload.value ?? '')})`, debug: true };
+    case 'DebugPauseEnded': return { icon: '⚙', text: `Отладка: пауза завершена (${payload.reason === 'purchase' ? 'покупка' : 'аукцион'})`, debug: true };
     case 'DiceRolled': return { icon: '⚄', text: t('journal.dice', { player, dice: Array.isArray(payload.dice) ? payload.dice.filter(Number.isInteger).join(' + ') : '' }) };
     case 'OrderDieRolled': return { icon: '⚄', text: t('journal.order_die', { player, die: Number.isInteger(payload.value) ? payload.value : '' }) };
     case 'TurnStarted': return { icon: '▶', text: t('journal.turn', { player }) };

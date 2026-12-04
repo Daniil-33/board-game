@@ -6,12 +6,12 @@ import { t } from '../../shared/i18n/index';
  */
 import { inject, reactive, type InjectionKey } from 'vue';
 import { CLASSIC_40, type GameEvent, type StateView } from '@game/game-core';
-import { AccessCodeSchema, RoomIdSchema, type RoomSummary } from '@game/protocol';
+import { AccessCodeSchema, RoomIdSchema, type DebugRoomSettings, type RoomSummary } from '@game/protocol';
 import { Value } from '@sinclair/typebox/value';
 import { LobbyRequestError, createLobbyApi, type FetchLike, type LobbyApi } from '../../shared/api/index';
 import { appendNotices, debtNotices } from '../../entities/game/index';
 import { AnimationQueue, type AnimationStep } from '../../entities/game/index';
-import { activePlayerId, type IntentRequest } from '../../entities/game/index';
+import { activePlayerId, type ClientIntentRequest } from '../../entities/game/index';
 import { createConnection, type Connection, type Timers } from '../../shared/api/index';
 import type { SocketFactory } from '../../shared/api/index';
 import { createGameState, type GameState } from '../../entities/game/index';
@@ -37,6 +37,7 @@ export interface ClientDeps {
 }
 
 export interface LobbyState {
+  debugRoomsEnabled: boolean;
   rooms: RoomSummary[];
   /** The last lobby or login error, for display. Cleared by the next request. */
   error: string | null;
@@ -64,7 +65,7 @@ export interface Client {
   login(nickname: string): Promise<void>;
   /** Background polls do not block controls; successful polls clear prior polling errors. */
   refreshRooms(options?: { background?: boolean }): Promise<void>;
-  createRoom(accessCode?: string): Promise<void>;
+  createRoom(accessCode?: string, debug?: DebugRoomSettings): Promise<void>;
   joinRoom(roomId: string, accessCode?: string): Promise<void>;
   retryInvite(): Promise<void>;
   dismissInvite(): void;
@@ -74,7 +75,7 @@ export interface Client {
   returnToLobby(): void;
   startGame(): Promise<void>;
   /** A null-payload command by type, or a command with its protocol payload. */
-  sendCommand(request: IntentRequest): void;
+  sendCommand(request: ClientIntentRequest): void;
   nameOf(playerId: string): string;
   /** The game screen hands over its board while mounted, null when it goes away. */
   attachBoard(board: Board | null): void;
@@ -88,7 +89,7 @@ export function createClient(deps: ClientDeps): Client {
   const chat = createChatStore();
   const events = createEventLog();
   const journal = createJournal();
-  const lobby = reactive<LobbyState>({ rooms: [], error: null, notice: null, busy: false, inviteRoomId: null, creatorAccess: null });
+  const lobby = reactive<LobbyState>({ rooms: [], error: null, notice: null, busy: false, inviteRoomId: null, creatorAccess: null, debugRoomsEnabled: false });
   const api: LobbyApi = createLobbyApi(deps.fetchFn);
   let emitSound = deps.sound ?? (() => {});
 
@@ -114,6 +115,7 @@ export function createClient(deps: ClientDeps): Client {
   let errorSource: 'poll' | 'foreground' | null = null;
   let namesFlight: { entry: number; again: boolean } | null = null;
   let invite: { roomId: string; accessCode?: string } | null = null;
+  let discoveryStarted = false;
   if (deps.initialUrl !== undefined) {
     const url = new URL(deps.initialUrl);
     const roomId = url.searchParams.get('room');
@@ -335,12 +337,31 @@ export function createClient(deps: ClientDeps): Client {
     now: deps.now,
     nameOf,
     start() {
+      if (!discoveryStarted) {
+        discoveryStarted = true;
+        void api.health().then(enabled => { lobby.debugRoomsEnabled = enabled; });
+      }
       if (invite !== null) {
         cleanup(t('client.joining_invite'));
         void joinInvite();
       } else {
         const room = session.state.room;
         if (session.state.guest !== null && room !== null) enterRoom(room);
+        else if (session.state.guest !== null && session.legacyRoomId !== null) {
+          const roomId = session.legacyRoomId;
+          const token = session.state.guest.token;
+          const startedAt = entry;
+          void api.getRoom(token, roomId).then(fresh => {
+            if (startedAt !== entry || session.state.guest?.token !== token || session.legacyRoomId !== roomId) return;
+            enterRoom(fresh);
+          }).catch(error => {
+            if (startedAt !== entry || session.legacyRoomId !== roomId) return;
+            if (error instanceof LobbyRequestError && (error.code === 'NOT_A_PARTICIPANT' && error.status === 403 || error.code === 'ROOM_UNAVAILABLE' && error.status === 404)) {
+              cleanup(error.code === 'NOT_A_PARTICIPANT' ? t('client.room_left') : t('client.room_unavailable'));
+            }
+            // Network, server and malformed responses keep the pointer for a later start.
+          });
+        }
       }
     },
     async login(nickname) {
@@ -378,8 +399,8 @@ export function createClient(deps: ClientDeps): Client {
         errorSource = 'poll';
       }
     },
-    async createRoom(accessCode) {
-      const result = await run((token) => api.createRoom(token, accessCode));
+    async createRoom(accessCode, debug) {
+      const result = await run((token) => api.createRoom(token, accessCode, lobby.debugRoomsEnabled ? debug : undefined));
       if (result !== undefined) {
         invite = null;
         lobby.inviteRoomId = null;
